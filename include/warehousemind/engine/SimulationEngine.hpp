@@ -4,6 +4,8 @@
 #include "warehousemind/core/Types.hpp"
 #include "warehousemind/engine/ISimulationObserver.hpp"
 #include "warehousemind/navigation/IPathfinder.hpp"
+#include "warehousemind/navigation/ReservationTable.hpp"
+#include "warehousemind/navigation/SpaceTimeAStar.hpp"
 #include "warehousemind/world/Warehouse.hpp"
 
 #include <cstddef>
@@ -60,11 +62,22 @@ struct DispatchResult {
 };
 
 /**
- * @brief Core discrete-timestep simulation coordinator.
+ * @brief Batch navigation assignment for coordinated multi-robot dispatch.
+ */
+struct TaskAssignment {
+    core::RobotId robotId{};
+    core::GridPosition destination{};
+    core::TaskUrgency urgency{core::TaskUrgency::Normal};
+    std::optional<navigation::MovementCostConfig> costConfig{std::nullopt};
+};
+
+/**
+ * @brief Core discrete-timestep multi-agent simulation coordinator.
  *
- * Coordinates the Warehouse map/occupancy, IPathfinder route planning,
- * Robot kinematics/battery updates, dynamic obstacle replanning, and
- * observer notifications.
+ * Coordinates the Warehouse map/occupancy, space-time ReservationTable,
+ * SpaceTimeAStar / IPathfinder planning, Robot kinematics/battery updates,
+ * authentic collision measurement, deadlock detection, and priority-based
+ * yielding/replanning recovery.
  */
 class SimulationEngine {
 public:
@@ -90,12 +103,32 @@ public:
         double initialBatteryPercentage = 100.0);
 
     /**
-     * @brief Plans a route and dispatches an existing robot to destination.
+     * @brief Updates the task urgency of an existing robot for priority arbitration.
+     */
+    bool setRobotUrgency(core::RobotId robotId, core::TaskUrgency urgency) noexcept;
+
+    /**
+     * @brief Plans a collision-free route and dispatches an existing robot to destination.
      */
     [[nodiscard]] DispatchResult assignDestination(
         core::RobotId robotId,
         const core::GridPosition& destination,
         std::optional<navigation::MovementCostConfig> costConfig = std::nullopt);
+
+    /**
+     * @brief Plans a collision-free route with an explicit task urgency.
+     */
+    [[nodiscard]] DispatchResult assignDestination(
+        core::RobotId robotId,
+        const core::GridPosition& destination,
+        core::TaskUrgency urgency,
+        std::optional<navigation::MovementCostConfig> costConfig = std::nullopt);
+
+    /**
+     * @brief Coordinates and dispatches a batch of independent robot tasks in priority order.
+     */
+    std::vector<DispatchResult> dispatchTasks(
+        const std::vector<TaskAssignment>& assignments);
 
     /**
      * @brief Places a dynamic TemporaryObstacle at pos in the underlying warehouse.
@@ -113,7 +146,7 @@ public:
     void addObserver(std::shared_ptr<ISimulationObserver> observer);
 
     /**
-     * @brief Advances the simulation by a single fixed timestep.
+     * @brief Advances the simulation by a single fixed deterministic timestep.
      */
     StepSummary step();
 
@@ -123,28 +156,48 @@ public:
     std::vector<StepSummary> run(std::size_t steps);
 
     /**
-     * @brief Advances the simulation until all robots are Idle/OutOfBattery or maxSteps is reached.
+     * @brief Advances the simulation until all robots settle (Idle/OutOfBattery with no pending yield resume)
+     *        or maxSteps is reached.
      */
     std::vector<StepSummary> runUntilAllSettled(std::size_t maxSteps);
 
     [[nodiscard]] const agents::Robot* findRobot(core::RobotId id) const noexcept;
     [[nodiscard]] const world::Warehouse& warehouse() const noexcept { return warehouse_; }
+    [[nodiscard]] const navigation::ReservationTable& reservationTable() const noexcept {
+        return reservationTable_;
+    }
     [[nodiscard]] const core::SimulationConfig& config() const noexcept { return config_; }
     [[nodiscard]] const core::BatteryModel& batteryModel() const noexcept { return batteryModel_; }
+    [[nodiscard]] const core::SimulationMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] std::uint64_t currentTimestep() const noexcept { return timestep_; }
     [[nodiscard]] double currentTimeSeconds() const noexcept { return simulationTimeSeconds_; }
     [[nodiscard]] std::size_t robotCount() const noexcept { return robots_.size(); }
 
 private:
     agents::Robot* findRobotMutable(core::RobotId id) noexcept;
-    bool tryReplan(agents::Robot& robot);
-    void advanceRobot(agents::Robot& robot);
+    [[nodiscard]] std::size_t defaultSpaceTimeHorizon() const noexcept;
+    bool tryReplan(
+        agents::Robot& robot,
+        std::optional<navigation::MovementCostConfig> costConfig = std::nullopt);
+    bool planCoordinatedRoute(
+        agents::Robot& robot,
+        const core::GridPosition& destination,
+        const navigation::MovementCostConfig& costConfig,
+        double* routeCostOut = nullptr);
+    [[nodiscard]] std::optional<core::GridPosition> findYieldCell(
+        const agents::Robot& yielder,
+        const std::vector<core::GridPosition>& avoidCells) const;
+    void detectAndRecoverDeadlocks();
+    void measureStepCollisions(const std::vector<core::GridPosition>& prevPositions);
     [[nodiscard]] StepSummary buildStepSummary() const;
 
     world::Warehouse warehouse_;
     std::unique_ptr<navigation::IPathfinder> pathfinder_;
+    navigation::SpaceTimeAStar spaceTimePathfinder_{};
+    navigation::ReservationTable reservationTable_{};
     core::SimulationConfig config_{};
     core::BatteryModel batteryModel_{};
+    core::SimulationMetrics metrics_{};
 
     std::uint32_t nextRobotId_{1};
     std::uint64_t timestep_{0};
@@ -152,6 +205,7 @@ private:
 
     std::vector<std::unique_ptr<agents::Robot>> robots_{};
     std::unordered_map<core::RobotId, std::size_t> robotIndexById_{};
+    std::unordered_map<core::RobotId, core::GridPosition> yieldResumeDestination_{};
     std::vector<std::weak_ptr<ISimulationObserver>> observers_{};
 };
 

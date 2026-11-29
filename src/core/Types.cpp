@@ -28,12 +28,28 @@ std::string_view toString(RobotStatus status) noexcept {
             return "Idle";
         case RobotStatus::Moving:
             return "Moving";
+        case RobotStatus::Waiting:
+            return "Waiting";
         case RobotStatus::Charging:
             return "Charging";
         case RobotStatus::Blocked:
             return "Blocked";
         case RobotStatus::OutOfBattery:
             return "OutOfBattery";
+    }
+    return "Unknown";
+}
+
+std::string_view toString(TaskUrgency urgency) noexcept {
+    switch (urgency) {
+        case TaskUrgency::Low:
+            return "Low";
+        case TaskUrgency::Normal:
+            return "Normal";
+        case TaskUrgency::High:
+            return "High";
+        case TaskUrgency::Critical:
+            return "Critical";
     }
     return "Unknown";
 }

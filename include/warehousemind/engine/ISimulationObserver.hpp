@@ -19,6 +19,8 @@ struct RobotSnapshot {
     double batteryPercentage{0.0};
     double movementSpeed{0.0};
     core::RobotStatus status{core::RobotStatus::Idle};
+    core::TaskUrgency urgency{core::TaskUrgency::Normal};
+    std::uint64_t waitingSteps{0};
     std::size_t remainingWaypoints{0};
 };
 
@@ -29,6 +31,7 @@ struct StepSummary {
     std::uint64_t timestep{0};
     double simulationTimeSeconds{0.0};
     std::vector<RobotSnapshot> robots{};
+    core::SimulationMetrics metrics{};
 };
 
 /**

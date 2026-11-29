@@ -80,9 +80,38 @@ enum class CellType : std::uint8_t {
 enum class RobotStatus : std::uint8_t {
     Idle = 0,
     Moving,
+    Waiting,
     Charging,
     Blocked,
     OutOfBattery
+};
+
+/**
+ * @brief Task urgency classification used in multi-robot priority arbitration.
+ */
+enum class TaskUrgency : std::uint8_t {
+    Low = 0,
+    Normal = 1,
+    High = 2,
+    Critical = 3
+};
+
+/**
+ * @brief Measurable runtime telemetry for collisions, waiting, replanning, and deadlocks.
+ */
+struct SimulationMetrics {
+    std::uint64_t totalSteps{0};
+    std::uint64_t vertexCollisions{0};
+    std::uint64_t edgeSwapCollisions{0};
+    std::uint64_t waitEvents{0};
+    std::uint64_t replanEvents{0};
+    std::uint64_t deadlocksDetected{0};
+    std::uint64_t deadlocksResolved{0};
+    std::uint64_t maxWaitingDuration{0};
+
+    [[nodiscard]] constexpr std::uint64_t totalCollisions() const noexcept {
+        return vertexCollisions + edgeSwapCollisions;
+    }
 };
 
 /**
@@ -99,9 +128,11 @@ struct BatteryModel {
  * @brief Global simulation stepping and behavior configuration.
  */
 struct SimulationConfig {
-    double timestepSeconds{1.0};     ///< Fixed simulation delta time per step (must be > 0).
-    bool enableAutoReplan{true};     ///< Automatically recompute paths when blocked by dynamic obstacles.
-    bool allowChargingAtStation{true}; ///< Automatically recharge idle robots parked on a ChargingStation.
+    double timestepSeconds{1.0};          ///< Fixed simulation delta time per step (must be > 0).
+    bool enableAutoReplan{true};          ///< Automatically recompute paths when blocked by dynamic obstacles.
+    bool allowChargingAtStation{true};    ///< Automatically recharge idle robots parked on a ChargingStation.
+    bool enableSpaceTimeCoordination{true}; ///< Coordinate multi-robot routes using a space-time reservation table.
+    std::uint64_t deadlockWaitThreshold{3}; ///< Consecutive wait/block steps before stalled-cluster deadlock check triggers.
 };
 
 /**
@@ -124,6 +155,7 @@ struct SimulationConfig {
 
 [[nodiscard]] std::string_view toString(CellType type) noexcept;
 [[nodiscard]] std::string_view toString(RobotStatus status) noexcept;
+[[nodiscard]] std::string_view toString(TaskUrgency urgency) noexcept;
 [[nodiscard]] char cellTypeToChar(CellType type) noexcept;
 [[nodiscard]] std::optional<CellType> charToCellType(char symbol) noexcept;
 

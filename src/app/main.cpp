@@ -1,17 +1,18 @@
 #include "warehousemind/core/Types.hpp"
 #include "warehousemind/engine/ConsoleVisualizer.hpp"
-#include "warehousemind/engine/ISimulationObserver.hpp"
 #include "warehousemind/engine/SimulationEngine.hpp"
 #include "warehousemind/navigation/AStarPathfinder.hpp"
 #include "warehousemind/world/Warehouse.hpp"
 #include "warehousemind/world/WarehouseConfig.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -34,18 +35,80 @@ std::filesystem::path resolveDefaultMapPath() {
     return relativeCandidate;
 }
 
+void runMultiAgentFleetSimulation(
+    const world::WarehouseConfig& config,
+    std::size_t robotCount) {
+    world::Warehouse warehouse(config);
+
+    std::vector<core::GridPosition> traversable;
+    for (int y = 1; y < warehouse.height() - 1; ++y) {
+        for (int x = 1; x < warehouse.width() - 1; ++x) {
+            const core::GridPosition p{x, y};
+            if (warehouse.isTraversable(p)) {
+                traversable.push_back(p);
+            }
+        }
+    }
+
+    std::vector<core::GridPosition> reversed = traversable;
+    std::reverse(reversed.begin(), reversed.end());
+
+    engine::SimulationEngine engine(
+        std::move(warehouse),
+        std::make_unique<navigation::AStarPathfinder>(),
+        core::SimulationConfig{});
+
+    std::vector<engine::TaskAssignment> tasks;
+    tasks.reserve(robotCount);
+
+    for (std::size_t i = 0; i < robotCount; ++i) {
+        const core::GridPosition start = traversable[i * 7];
+        const core::GridPosition goal = reversed[i * 9];
+        const auto idOpt = engine.spawnRobot(start, 1.0, 100.0);
+        if (!idOpt.has_value()) {
+            std::cerr << "Failed to spawn robot " << i << "\n";
+            return;
+        }
+        const auto urgency = static_cast<core::TaskUrgency>(i % 4);
+        tasks.push_back(engine::TaskAssignment{*idOpt, goal, urgency});
+    }
+
+    engine.dispatchTasks(tasks);
+    engine.runUntilAllSettled(300);
+
+    std::size_t arrivedCount = 0;
+    for (const auto& task : tasks) {
+        const auto* robot = engine.findRobot(task.robotId);
+        if (robot != nullptr && robot->position() == task.destination) {
+            ++arrivedCount;
+        }
+    }
+
+    const auto& m = engine.metrics();
+    std::cout << "  Fleet size=" << std::setw(2) << robotCount
+              << " | arrived=" << arrivedCount << "/" << robotCount
+              << " | steps=" << std::setw(3) << m.totalSteps
+              << " | vertex_collisions=" << m.vertexCollisions
+              << " | edge_swap_collisions=" << m.edgeSwapCollisions
+              << " | wait_events=" << m.waitEvents
+              << " | replan_events=" << m.replanEvents
+              << " | deadlocks_detected=" << m.deadlocksDetected
+              << " | deadlocks_resolved=" << m.deadlocksResolved
+              << " | max_wait=" << m.maxWaitingDuration << '\n';
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
     std::filesystem::path mapPath = resolveDefaultMapPath();
-    bool showGridEachStep = true;
+    bool showGridEachStep = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
         if (arg == "--map" && i + 1 < argc) {
             mapPath = argv[++i];
-        } else if (arg == "--summary-only") {
-            showGridEachStep = false;
+        } else if (arg == "--step-grid") {
+            showGridEachStep = true;
         }
     }
 
@@ -65,11 +128,10 @@ int main(int argc, char* argv[]) {
         std::make_unique<navigation::AStarPathfinder>(),
         simConfig);
 
-    // Spawn robot at (2, 2) with speed = 1.0 cell/step so it advances one cell per timestep
     const core::GridPosition startPos{2, 2};
     const core::GridPosition goalPos{26, 27};
 
-    const auto robotIdOpt = engine.spawnRobot(startPos, /*movementSpeed=*/1.0, /*initialBattery=*/100.0);
+    const auto robotIdOpt = engine.spawnRobot(startPos, 1.0, 100.0);
     if (!robotIdOpt.has_value()) {
         std::cerr << "Failed to spawn robot at (" << startPos.x << ", " << startPos.y << ").\n";
         return 1;
@@ -81,7 +143,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    std::cout << "=== WarehouseMind A* Navigation & Console Visualization ===\n";
+    std::cout << "=== WarehouseMind Single-Robot A* Console Visualization ===\n";
     std::cout << "Map: " << mapPath.string() << " ("
               << engine.warehouse().width() << "x" << engine.warehouse().height() << ")\n";
     std::cout << "Legend: R=Robot  S=Shelf  #=Wall  .=Empty  *=Route  G=Goal\n";
@@ -96,7 +158,6 @@ int main(int argc, char* argv[]) {
                   << engine::ConsoleVisualizer::render(engine.warehouse(), *initialRobot) << "\n\n";
     }
 
-    // Advance simulation one timestep (one cell) at a time until arrival
     constexpr std::size_t kMaxSteps = 200;
     for (std::size_t stepIdx = 0; stepIdx < kMaxSteps; ++stepIdx) {
         const auto* currentRobot = engine.findRobot(*robotIdOpt);
@@ -119,18 +180,15 @@ int main(int argc, char* argv[]) {
                   << " | battery=" << std::setprecision(2) << updatedRobot->batteryPercentage() << "%"
                   << " | remaining=" << updatedRobot->remainingWaypoints() << '\n';
 
-        if (showGridEachStep) {
+        if (showGridEachStep || updatedRobot->status() == core::RobotStatus::Idle) {
             std::cout << engine::ConsoleVisualizer::render(engine.warehouse(), *updatedRobot) << "\n\n";
         }
     }
 
-    if (const auto* finalRobot = engine.findRobot(*robotIdOpt)) {
-        std::cout << "Final State: Robot #" << finalRobot->id().value
-                  << " at (" << finalRobot->position().x << ", " << finalRobot->position().y << ")"
-                  << " | status=" << core::toString(finalRobot->status())
-                  << " | battery=" << std::fixed << std::setprecision(2) << finalRobot->batteryPercentage() << "%"
-                  << " | total_cells_traveled=" << finalRobot->totalCellsTraveled() << '\n';
-    }
+    std::cout << "=== Multi-Agent Space-Time Coordination Benchmarks (30x30) ===\n";
+    runMultiAgentFleetSimulation(*configOpt, 5);
+    runMultiAgentFleetSimulation(*configOpt, 10);
+    runMultiAgentFleetSimulation(*configOpt, 20);
 
     return 0;
 }

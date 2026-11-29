@@ -55,10 +55,23 @@ bool Robot::isLowBattery(double threshold) const noexcept {
 }
 
 bool Robot::canMoveStep() const noexcept {
-    return status_ == core::RobotStatus::Moving &&
+    return (status_ == core::RobotStatus::Moving || status_ == core::RobotStatus::Waiting) &&
            batteryPercentage_ > 0.0 &&
            hasNextWaypoint() &&
            moveProgress_ >= 1.0 - 1e-9;
+}
+
+std::int64_t Robot::priorityScore() const noexcept {
+    const std::int64_t urgencyWeight = static_cast<std::int64_t>(taskUrgency_) * 100000;
+    const std::int64_t waitWeight = static_cast<std::int64_t>(waitingSteps_) * 1000;
+    const int dist = destination_.has_value()
+                         ? position_.manhattanDistance(*destination_)
+                         : 10000;
+    // Closer-to-destination active robots get higher priority to clear congestion quickly.
+    const std::int64_t distanceWeight = destination_.has_value()
+                                            ? std::max<std::int64_t>(0, 1000 - dist)
+                                            : -100000;
+    return urgencyWeight + waitWeight + distanceWeight;
 }
 
 std::optional<core::GridPosition> Robot::peekNextWaypoint() const noexcept {
@@ -96,13 +109,17 @@ navigation::PathResult Robot::planPath(
 }
 
 bool Robot::stepAlongRoute(world::Warehouse& warehouse, double drainPerCell) noexcept {
-    if (status_ != core::RobotStatus::Moving ||
+    if ((status_ != core::RobotStatus::Moving && status_ != core::RobotStatus::Waiting) ||
         batteryPercentage_ <= 0.0 ||
         !hasNextWaypoint()) {
         return false;
     }
 
     const core::GridPosition nextPos = route_[routeIndex_];
+    if (nextPos == position_) {
+        commitWaitStep();
+        return false;
+    }
     if (!warehouse.moveOccupant(position_, nextPos, id_)) {
         markBlocked();
         return false;
@@ -154,6 +171,7 @@ void Robot::clearTask() noexcept {
     route_.clear();
     routeIndex_ = 0;
     moveProgress_ = 0.0;
+    waitingSteps_ = 0;
     if (status_ != core::RobotStatus::OutOfBattery) {
         status_ = core::RobotStatus::Idle;
     }
@@ -162,8 +180,51 @@ void Robot::clearTask() noexcept {
 void Robot::markBlocked() noexcept {
     if (status_ != core::RobotStatus::OutOfBattery) {
         moveProgress_ = 0.0;
+        ++waitingSteps_;
+        ++totalWaitingSteps_;
         status_ = core::RobotStatus::Blocked;
     }
+}
+
+void Robot::markBlockedWithDestination(const core::GridPosition& destination) {
+    if (status_ == core::RobotStatus::OutOfBattery || batteryPercentage_ <= 0.0) {
+        status_ = core::RobotStatus::OutOfBattery;
+        return;
+    }
+    destination_ = destination;
+    route_.clear();
+    routeIndex_ = 0;
+    moveProgress_ = 0.0;
+    status_ = core::RobotStatus::Blocked;
+}
+
+void Robot::markWaiting() noexcept {
+    if (status_ != core::RobotStatus::OutOfBattery) {
+        moveProgress_ = 0.0;
+        ++waitingSteps_;
+        ++totalWaitingSteps_;
+        status_ = core::RobotStatus::Waiting;
+    }
+}
+
+void Robot::commitWaitStep() noexcept {
+    if (routeIndex_ < route_.size()) {
+        ++routeIndex_;
+    }
+    moveProgress_ = std::max(0.0, moveProgress_ - 1.0);
+    ++waitingSteps_;
+    ++totalWaitingSteps_;
+    if (!hasNextWaypoint() && hasReachedDestination()) {
+        moveProgress_ = 0.0;
+        waitingSteps_ = 0;
+        status_ = core::RobotStatus::Idle;
+    } else if (status_ != core::RobotStatus::OutOfBattery) {
+        status_ = core::RobotStatus::Waiting;
+    }
+}
+
+void Robot::resetWaitingSteps() noexcept {
+    waitingSteps_ = 0;
 }
 
 void Robot::startCharging() noexcept {
@@ -181,7 +242,9 @@ void Robot::setMovementSpeed(double cellsPerSecond) {
 }
 
 void Robot::accumulateMovement(double dtSeconds) noexcept {
-    if (status_ != core::RobotStatus::Moving || dtSeconds <= 0.0 || batteryPercentage_ <= 0.0) {
+    if ((status_ != core::RobotStatus::Moving && status_ != core::RobotStatus::Waiting) ||
+        dtSeconds <= 0.0 ||
+        batteryPercentage_ <= 0.0) {
         return;
     }
     moveProgress_ += movementSpeed_ * dtSeconds;
@@ -194,6 +257,7 @@ void Robot::resetMoveProgress() noexcept {
 void Robot::commitStep(const core::GridPosition& nextPos, double drainPerCell) noexcept {
     position_ = nextPos;
     ++totalCellsTraveled_;
+    waitingSteps_ = 0;
     if (routeIndex_ < route_.size()) {
         ++routeIndex_;
     }
@@ -210,6 +274,8 @@ void Robot::commitStep(const core::GridPosition& nextPos, double drainPerCell) n
     if (!hasNextWaypoint()) {
         moveProgress_ = 0.0;
         status_ = core::RobotStatus::Idle;
+    } else {
+        status_ = core::RobotStatus::Moving;
     }
 }
 

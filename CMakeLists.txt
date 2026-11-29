@@ -23,6 +23,8 @@ add_library(warehousemind_core STATIC
     src/world/WarehouseConfig.cpp
     src/world/Warehouse.cpp
     src/navigation/AStarPathfinder.cpp
+    src/navigation/ReservationTable.cpp
+    src/navigation/SpaceTimeAStar.cpp
     src/agents/Robot.cpp
     src/engine/ConsoleVisualizer.cpp
     src/engine/SimulationEngine.cpp

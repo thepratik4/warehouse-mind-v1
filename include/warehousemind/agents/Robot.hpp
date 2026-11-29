@@ -49,7 +49,18 @@ public:
     [[nodiscard]] double batteryPercentage() const noexcept { return batteryPercentage_; }
     [[nodiscard]] double movementSpeed() const noexcept { return movementSpeed_; }
     [[nodiscard]] core::RobotStatus status() const noexcept { return status_; }
+    [[nodiscard]] core::TaskUrgency taskUrgency() const noexcept { return taskUrgency_; }
+    [[nodiscard]] std::uint64_t waitingSteps() const noexcept { return waitingSteps_; }
+    [[nodiscard]] std::uint64_t totalWaitingSteps() const noexcept { return totalWaitingSteps_; }
     [[nodiscard]] std::size_t totalCellsTraveled() const noexcept { return totalCellsTraveled_; }
+
+    /**
+     * @brief Computes a deterministic priority score combining task urgency,
+     *        waiting duration, and remaining distance to destination.
+     *
+     * Higher scores represent higher right-of-way priority.
+     */
+    [[nodiscard]] std::int64_t priorityScore() const noexcept;
 
     [[nodiscard]] bool hasActiveTask() const noexcept { return destination_.has_value(); }
     [[nodiscard]] bool hasNextWaypoint() const noexcept { return routeIndex_ < route_.size(); }
@@ -104,6 +115,32 @@ public:
     void markBlocked() noexcept;
 
     /**
+     * @brief Records a target destination in Blocked state when initial coordination
+     *        must wait for space-time congestion to clear.
+     */
+    void markBlockedWithDestination(const core::GridPosition& destination);
+
+    /**
+     * @brief Marks the robot as Waiting for a reserved cell and increments wait counters.
+     */
+    void markWaiting() noexcept;
+
+    /**
+     * @brief Advances one wait waypoint along a space-time planned route without changing position.
+     */
+    void commitWaitStep() noexcept;
+
+    /**
+     * @brief Resets the consecutive waiting step counter (e.g., when advancing).
+     */
+    void resetWaitingSteps() noexcept;
+
+    /**
+     * @brief Sets the urgency of the robot's current/next task.
+     */
+    void setTaskUrgency(core::TaskUrgency urgency) noexcept { taskUrgency_ = urgency; }
+
+    /**
      * @brief Marks the robot as Charging when parked on a charging station.
      */
     void startCharging() noexcept;
@@ -151,6 +188,9 @@ private:
     double movementSpeed_{1.0};
     double moveProgress_{0.0};
     std::size_t totalCellsTraveled_{0};
+    std::uint64_t waitingSteps_{0};
+    std::uint64_t totalWaitingSteps_{0};
+    core::TaskUrgency taskUrgency_{core::TaskUrgency::Normal};
     core::RobotStatus status_{core::RobotStatus::Idle};
 };
 
