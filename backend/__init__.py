@@ -1,0 +1,1 @@
+"""WarehouseMind FastAPI backend package."""

@@ -65,3 +65,10 @@ Testing/
 *~
 .DS_Store
 Thumbs.db
+
+# Python / FastAPI caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
