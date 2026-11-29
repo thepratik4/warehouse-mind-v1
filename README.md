@@ -60,6 +60,18 @@ uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
 
 Interactive OpenAPI documentation is available at `http://localhost:8000/docs`.
 
+---
+
+## 4. Launch the 3D Digital Twin Frontend (React + Three.js / R3F)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Vite automatically proxies `/api` and `/ws` to `http://127.0.0.1:8000`.
+
 ### Key Endpoints
 
 - `POST /api/simulation/create` — Create/reconfigure simulation from map file, ASCII lines, or dimensions
