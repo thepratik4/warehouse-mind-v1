@@ -25,34 +25,50 @@ const STATUS_COLORS: Record<RobotStatus, string> = {
   OutOfBattery: "#dc2626",
 };
 
-const idTextureCache = new Map<number, THREE.CanvasTexture>();
+// Shared geometries across all 20+ robot instances to minimize WebGL allocations
+const SHARED_CHASSIS_GEO = new THREE.BoxGeometry(0.68, 0.2, 0.78);
+const SHARED_LED_GEO = new THREE.BoxGeometry(0.7, 0.04, 0.8);
+const SHARED_HEADLIGHT_GEO = new THREE.BoxGeometry(0.42, 0.08, 0.05);
+const SHARED_NOSE_GEO = new THREE.ConeGeometry(0.11, 0.2, 3);
+const SHARED_CARGO_GEO = new THREE.BoxGeometry(0.46, 0.26, 0.48);
+const SHARED_SELECT_RING_GEO = new THREE.RingGeometry(0.48, 0.6, 32);
 
-function getRobotIdTexture(id: number): THREE.CanvasTexture {
-  const cached = idTextureCache.get(id);
+const badgeTextureCache = new Map<string, THREE.CanvasTexture>();
+
+function getRobotBadgeTexture(id: number, taskLabel: string, accent: string): THREE.CanvasTexture {
+  const key = `${id}|${taskLabel}|${accent}`;
+  const cached = badgeTextureCache.get(key);
   if (cached) return cached;
 
   const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 64;
+  canvas.width = 192;
+  canvas.height = 72;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "rgba(10, 14, 20, 0.86)";
+    ctx.fillStyle = "rgba(10, 14, 20, 0.88)";
     ctx.beginPath();
-    ctx.roundRect(8, 8, 112, 48, 10);
+    ctx.roundRect(6, 6, 180, 60, 10);
     ctx.fill();
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "bold 26px Consolas, monospace";
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = "bold 24px Consolas, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`R${id}`, 64, 34);
+    ctx.fillText(`R${id}`, 96, 24);
+
+    ctx.fillStyle = accent;
+    ctx.font = "bold 17px Consolas, monospace";
+    ctx.fillText(taskLabel, 96, 49);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.needsUpdate = true;
-  idTextureCache.set(id, texture);
+  if (badgeTextureCache.size > 400) {
+    badgeTextureCache.clear();
+  }
+  badgeTextureCache.set(key, texture);
   return texture;
 }
 
@@ -138,8 +154,14 @@ export function RobotAgent({
   });
 
   const statusColor = STATUS_COLORS[robot.status] ?? "#64748b";
-  const idTexture = useMemo(() => getRobotIdTexture(robot.id), [robot.id]);
   const carryingCargo = activeOrder?.status === "Delivering";
+  const shortTask = activeOrder
+    ? `#${activeOrder.id} ${activeOrder.status.slice(0, 4).toUpperCase()}`
+    : robot.status.toUpperCase();
+  const badgeTexture = useMemo(
+    () => getRobotBadgeTexture(robot.id, shortTask, statusColor),
+    [robot.id, shortTask, statusColor]
+  );
 
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation();
@@ -150,17 +172,18 @@ export function RobotAgent({
     <group ref={groupRef} position={initialWorld} onClick={handleClick}>
       {/* Selection floor ring */}
       {selected && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
-          <ringGeometry args={[0.48, 0.6, 32]} />
+        <mesh
+          geometry={SHARED_SELECT_RING_GEO}
+          rotation={[-Math.PI / 2, 0, 0]}
+          position={[0, 0.04, 0]}
+        >
           <meshBasicMaterial color="#22d3ee" />
         </mesh>
       )}
 
       {/* Rotating AMR chassis aligned to real travel heading */}
       <group ref={bodyRef}>
-        {/* Main low-profile AMR chassis */}
-        <mesh position={[0, 0.16, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.68, 0.2, 0.78]} />
+        <mesh geometry={SHARED_CHASSIS_GEO} position={[0, 0.16, 0]} castShadow receiveShadow>
           <meshStandardMaterial
             color={selected ? "#283548" : "#1b2432"}
             roughness={0.45}
@@ -169,8 +192,7 @@ export function RobotAgent({
         </mesh>
 
         {/* Status LED band */}
-        <mesh position={[0, 0.27, 0]}>
-          <boxGeometry args={[0.7, 0.04, 0.8]} />
+        <mesh geometry={SHARED_LED_GEO} position={[0, 0.27, 0]}>
           <meshStandardMaterial
             color={statusColor}
             emissive={statusColor}
@@ -180,8 +202,7 @@ export function RobotAgent({
         </mesh>
 
         {/* Forward directional indicator bar (+Z front) */}
-        <mesh position={[0, 0.2, 0.39]}>
-          <boxGeometry args={[0.42, 0.08, 0.05]} />
+        <mesh geometry={SHARED_HEADLIGHT_GEO} position={[0, 0.2, 0.39]}>
           <meshStandardMaterial
             color="#f8fafc"
             emissive="#38bdf8"
@@ -190,15 +211,13 @@ export function RobotAgent({
         </mesh>
 
         {/* Directional nose wedge */}
-        <mesh position={[0, 0.31, 0.24]} rotation={[Math.PI / 2, 0, 0]}>
-          <coneGeometry args={[0.11, 0.2, 3]} />
+        <mesh geometry={SHARED_NOSE_GEO} position={[0, 0.31, 0.24]} rotation={[Math.PI / 2, 0, 0]}>
           <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={0.6} />
         </mesh>
 
         {/* Payload tote when actively delivering an order */}
         {carryingCargo && (
-          <mesh position={[0, 0.42, -0.04]} castShadow>
-            <boxGeometry args={[0.46, 0.26, 0.48]} />
+          <mesh geometry={SHARED_CARGO_GEO} position={[0, 0.42, -0.04]} castShadow>
             <meshStandardMaterial
               color="#0284c7"
               emissive="#0369a1"
@@ -209,14 +228,14 @@ export function RobotAgent({
         )}
       </group>
 
-      {/* Lightweight WebGL sprite badge for unique robot ID */}
-      <sprite position={[0, carryingCargo ? 0.82 : 0.64, 0]} scale={[0.72, 0.36, 1]}>
-        <spriteMaterial map={idTexture} transparent depthTest={false} />
+      {/* Lightweight WebGL sprite badge showing unique ID + current task */}
+      <sprite position={[0, carryingCargo ? 0.86 : 0.68, 0]} scale={[1.05, 0.4, 1]}>
+        <spriteMaterial map={badgeTexture} transparent depthTest={false} />
       </sprite>
 
-      {/* Rich floating inspection callout only for the selected robot */}
+      {/* Detailed inspection callout for the selected robot */}
       {selected && (
-        <Html position={[0, carryingCargo ? 1.18 : 1.0, 0]} center distanceFactor={18}>
+        <Html position={[0, carryingCargo ? 1.24 : 1.06, 0]} center distanceFactor={18}>
           <div
             style={{
               background: "rgba(10, 14, 20, 0.92)",

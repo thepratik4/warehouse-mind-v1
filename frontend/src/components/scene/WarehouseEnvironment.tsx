@@ -1,3 +1,4 @@
+import { Line } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -21,6 +22,60 @@ export function gridToWorld(
   return [x - (width - 1) / 2, elevation, y - (height - 1) / 2];
 }
 
+interface ZoneBounds {
+  id: string;
+  label: string;
+  color: string;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+function computeZoneBoxes(coords: [number, number][], idPrefix: string, label: string, color: string): ZoneBounds[] {
+  if (coords.length === 0) return [];
+  // Group nearby coordinates into local cluster zones (Manhattan distance <= 6)
+  const visited = new Set<number>();
+  const zones: ZoneBounds[] = [];
+
+  for (let i = 0; i < coords.length; i += 1) {
+    if (visited.has(i)) continue;
+    visited.add(i);
+    const queue = [coords[i]];
+    let minX = coords[i][0];
+    let maxX = coords[i][0];
+    let minY = coords[i][1];
+    let maxY = coords[i][1];
+
+    while (queue.length > 0) {
+      const [cx, cy] = queue.shift()!;
+      for (let j = 0; j < coords.length; j += 1) {
+        if (visited.has(j)) continue;
+        const [nx, ny] = coords[j];
+        if (Math.abs(cx - nx) + Math.abs(cy - ny) <= 6) {
+          visited.add(j);
+          queue.push(coords[j]);
+          minX = Math.min(minX, nx);
+          maxX = Math.max(maxX, nx);
+          minY = Math.min(minY, ny);
+          maxY = Math.max(maxY, ny);
+        }
+      }
+    }
+
+    zones.push({
+      id: `${idPrefix}-${zones.length}`,
+      label,
+      color,
+      minX,
+      maxX,
+      minY,
+      maxY,
+    });
+  }
+  return zones;
+}
+
 export function WarehouseEnvironment({
   warehouse,
   showGrid,
@@ -29,6 +84,7 @@ export function WarehouseEnvironment({
   onBackgroundClick,
 }: WarehouseEnvironmentProps) {
   const { width, height, rows } = warehouse;
+  const maxCells = Math.max(1, width * height);
 
   const parsedCells = useMemo(() => {
     const walls: [number, number][] = [];
@@ -37,21 +93,43 @@ export function WarehouseEnvironment({
     const dropOffs: [number, number][] = [];
     const chargers: [number, number][] = [];
     const obstacles: [number, number][] = [];
+    const aisleStripes: [number, number][] = [];
 
     for (let y = 0; y < height; y += 1) {
       const row = rows[y] ?? "";
+      let rowHasShelf = false;
       for (let x = 0; x < width; x += 1) {
         const ch = row[x] ?? ".";
         if (ch === "#") walls.push([x, y]);
-        else if (ch === "S") shelves.push([x, y]);
-        else if (ch === "P") pickups.push([x, y]);
+        else if (ch === "S") {
+          shelves.push([x, y]);
+          rowHasShelf = true;
+        } else if (ch === "P") pickups.push([x, y]);
         else if (ch === "D") dropOffs.push([x, y]);
         else if (ch === "C") chargers.push([x, y]);
         else if (ch === "X") obstacles.push([x, y]);
       }
+      // Mark main horizontal transit aisles adjacent to shelf blocks
+      if (!rowHasShelf && y > 0 && y < height - 1) {
+        const prevHasShelf = (rows[y - 1] ?? "").includes("S");
+        const nextHasShelf = (rows[y + 1] ?? "").includes("S");
+        if (prevHasShelf || nextHasShelf) {
+          for (let x = 1; x < width - 1; x += 1) {
+            if ((row[x] ?? ".") === ".") {
+              aisleStripes.push([x, y]);
+            }
+          }
+        }
+      }
     }
 
-    return { walls, shelves, pickups, dropOffs, chargers, obstacles };
+    const zones: ZoneBounds[] = [
+      ...computeZoneBoxes(pickups, "pickup", "PICKUP", "#10b981"),
+      ...computeZoneBoxes(dropOffs, "dropoff", "DROPOFF", "#22d3ee"),
+      ...computeZoneBoxes(chargers, "charger", "CHARGING", "#f59e0b"),
+    ];
+
+    return { walls, shelves, pickups, dropOffs, chargers, obstacles, aisleStripes, zones };
   }, [height, rows, width]);
 
   const wallRef = useRef<THREE.InstancedMesh>(null);
@@ -63,6 +141,7 @@ export function WarehouseEnvironment({
   const chargerPadRef = useRef<THREE.InstancedMesh>(null);
   const chargerPylonRef = useRef<THREE.InstancedMesh>(null);
   const obstacleRef = useRef<THREE.InstancedMesh>(null);
+  const aisleRef = useRef<THREE.InstancedMesh>(null);
 
   useEffect(() => {
     const dummy = new THREE.Object3D();
@@ -70,14 +149,13 @@ export function WarehouseEnvironment({
     const applyInstances = (
       mesh: THREE.InstancedMesh | null,
       coords: [number, number][],
-      elevation: number,
-      scaleY = 1
+      elevation: number
     ) => {
       if (!mesh) return;
       coords.forEach(([x, y], index) => {
         const [wx, wy, wz] = gridToWorld(x, y, width, height, elevation);
         dummy.position.set(wx, wy, wz);
-        dummy.scale.set(1, scaleY, 1);
+        dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         mesh.setMatrixAt(index, dummy.matrix);
       });
@@ -94,6 +172,7 @@ export function WarehouseEnvironment({
     applyInstances(chargerPadRef.current, parsedCells.chargers, 0.025);
     applyInstances(chargerPylonRef.current, parsedCells.chargers, 0.28);
     applyInstances(obstacleRef.current, parsedCells.obstacles, 0.25);
+    applyInstances(aisleRef.current, parsedCells.aisleStripes, 0.009);
   }, [height, parsedCells, width]);
 
   const handleFloorClick = (event: ThreeEvent<MouseEvent>) => {
@@ -114,7 +193,7 @@ export function WarehouseEnvironment({
   const gridSize = Math.max(width, height);
 
   return (
-    <group>
+    <group key={`${width}x${height}`}>
       {/* Main industrial warehouse concrete slab */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
@@ -132,6 +211,39 @@ export function WarehouseEnvironment({
         <meshStandardMaterial color="#121a26" roughness={0.85} metalness={0.15} />
       </mesh>
 
+      {/* Painted transit aisle lane markings */}
+      <instancedMesh
+        ref={aisleRef}
+        args={[undefined, undefined, maxCells]}
+        receiveShadow
+      >
+        <boxGeometry args={[0.92, 0.004, 0.28]} />
+        <meshStandardMaterial color="#1c2738" roughness={0.8} metalness={0.1} />
+      </instancedMesh>
+
+      {/* Zone perimeter outlines */}
+      {parsedCells.zones.map((zone) => {
+        const [x0, , z0] = gridToWorld(zone.minX - 0.48, zone.minY - 0.48, width, height, 0.03);
+        const [x1, , z1] = gridToWorld(zone.maxX + 0.48, zone.maxY + 0.48, width, height, 0.03);
+        const borderPts: [number, number, number][] = [
+          [x0, 0.03, z0],
+          [x1, 0.03, z0],
+          [x1, 0.03, z1],
+          [x0, 0.03, z1],
+          [x0, 0.03, z0],
+        ];
+        return (
+          <Line
+            key={zone.id}
+            points={borderPts}
+            color={zone.color}
+            lineWidth={1.5}
+            transparent
+            opacity={0.65}
+          />
+        );
+      })}
+
       {/* Toggleable cell grid */}
       {showGrid && (
         <gridHelper
@@ -143,7 +255,7 @@ export function WarehouseEnvironment({
       {/* Perimeter & interior structural walls */}
       <instancedMesh
         ref={wallRef}
-        args={[undefined, undefined, Math.max(1, parsedCells.walls.length)]}
+        args={[undefined, undefined, maxCells]}
         castShadow
         receiveShadow
       >
@@ -154,21 +266,16 @@ export function WarehouseEnvironment({
       {/* Industrial storage racks & pallet cargo */}
       <instancedMesh
         ref={shelfFrameRef}
-        args={[undefined, undefined, Math.max(1, parsedCells.shelves.length)]}
+        args={[undefined, undefined, maxCells]}
         castShadow
         receiveShadow
       >
         <boxGeometry args={[0.88, 1.8, 0.88]} />
-        <meshStandardMaterial
-          color="#1e293b"
-          roughness={0.6}
-          metalness={0.5}
-          wireframe={false}
-        />
+        <meshStandardMaterial color="#1e293b" roughness={0.6} metalness={0.5} />
       </instancedMesh>
       <instancedMesh
         ref={shelfMidBoxRef}
-        args={[undefined, undefined, Math.max(1, parsedCells.shelves.length)]}
+        args={[undefined, undefined, maxCells]}
         castShadow
       >
         <boxGeometry args={[0.92, 0.14, 0.92]} />
@@ -176,7 +283,7 @@ export function WarehouseEnvironment({
       </instancedMesh>
       <instancedMesh
         ref={shelfTopBoxRef}
-        args={[undefined, undefined, Math.max(1, parsedCells.shelves.length)]}
+        args={[undefined, undefined, maxCells]}
         castShadow
       >
         <boxGeometry args={[0.72, 0.42, 0.72]} />
@@ -186,7 +293,7 @@ export function WarehouseEnvironment({
       {/* Pickup stations (Emerald loading zone) */}
       <instancedMesh
         ref={pickupRef}
-        args={[undefined, undefined, Math.max(1, parsedCells.pickups.length)]}
+        args={[undefined, undefined, maxCells]}
         receiveShadow
       >
         <boxGeometry args={[0.88, 0.04, 0.88]} />
@@ -201,7 +308,7 @@ export function WarehouseEnvironment({
       {/* Drop-off stations (Cyan dispatch zone) */}
       <instancedMesh
         ref={dropOffRef}
-        args={[undefined, undefined, Math.max(1, parsedCells.dropOffs.length)]}
+        args={[undefined, undefined, maxCells]}
         receiveShadow
       >
         <boxGeometry args={[0.88, 0.04, 0.88]} />
@@ -216,7 +323,7 @@ export function WarehouseEnvironment({
       {/* Charging stations (Amber inductive pad + pylon) */}
       <instancedMesh
         ref={chargerPadRef}
-        args={[undefined, undefined, Math.max(1, parsedCells.chargers.length)]}
+        args={[undefined, undefined, maxCells]}
         receiveShadow
       >
         <boxGeometry args={[0.86, 0.04, 0.86]} />
@@ -229,7 +336,7 @@ export function WarehouseEnvironment({
       </instancedMesh>
       <instancedMesh
         ref={chargerPylonRef}
-        args={[undefined, undefined, Math.max(1, parsedCells.chargers.length)]}
+        args={[undefined, undefined, maxCells]}
         castShadow
       >
         <cylinderGeometry args={[0.09, 0.12, 0.52, 12]} />
@@ -245,7 +352,7 @@ export function WarehouseEnvironment({
       {/* Temporary dynamic obstacles (Hazard barriers) */}
       <instancedMesh
         ref={obstacleRef}
-        args={[undefined, undefined, Math.max(1, parsedCells.obstacles.length)]}
+        args={[undefined, undefined, maxCells]}
         castShadow
       >
         <boxGeometry args={[0.74, 0.5, 0.74]} />
