@@ -1,0 +1,40 @@
+; WarehouseMind Configurable 30x30 Warehouse Map
+; Legend:
+;   . = Empty floor
+;   # = Wall
+;   S = Shelf
+;   P = Pickup station
+;   D = Drop-off station
+;   C = Charging station
+;   X = Temporary obstacle
+
+##############################
+#CC........................DD#
+#CC........................DD#
+#............................#
+#..PPPP..SSSS..SSSS..SSSS....#
+#........SSSS..SSSS..SSSS....#
+#..PPPP..SSSS..SSSS..SSSS....#
+#............................#
+#....SSSS..SSSS..SSSS..SSSS..#
+#....SSSS..SSSS..SSSS..SSSS..#
+#....SSSS..SSSS..SSSS..SSSS..#
+#.............X..............#
+#............................#
+#..SSSS..SSSS..SSSS..SSSS....#
+#..SSSS..SSSS..SSSS..SSSS....#
+#..SSSS..SSSS..SSSS..SSSS....#
+#............................#
+#.......X....................#
+#....SSSS..SSSS..SSSS..SSSS..#
+#....SSSS..SSSS..SSSS..SSSS..#
+#....SSSS..SSSS..SSSS..SSSS..#
+#............................#
+#..SSSS..SSSS..SSSS..SSSS....#
+#..SSSS..SSSS..SSSS..SSSS....#
+#..SSSS..SSSS..SSSS..SSSS....#
+#.....................X......#
+#............................#
+#..CC..............PPPP..DD..#
+#..CC..............PPPP..DD..#
+##############################
