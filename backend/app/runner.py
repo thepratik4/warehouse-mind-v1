@@ -10,7 +10,14 @@ from typing import Any
 from fastapi import WebSocket
 
 from .engine_loader import default_map_path, load_warehousemind_module
-from .schemas import serialize_full_snapshot, serialize_metrics, serialize_order, serialize_robot, serialize_warehouse
+from .schemas import (
+    serialize_event,
+    serialize_full_snapshot,
+    serialize_metrics,
+    serialize_order,
+    serialize_robot,
+    serialize_warehouse,
+)
 
 
 class SimulationService:
@@ -244,6 +251,82 @@ class SimulationService:
         removed = await asyncio.to_thread(self._controller.remove_temporary_obstacle, pos)
         await self.broadcast_state("obstacle_removed")
         return bool(removed)
+
+    def available_scenarios(self) -> list[str]:
+        return list(self._wm.SimulationController.available_scenarios())
+
+    async def load_scenario(self, scenario_name: str) -> dict[str, Any]:
+        async with self._step_lock:
+            self._controller.pause()
+            await asyncio.to_thread(
+                self._controller.load_scenario, scenario_name, default_map_path()
+            )
+        await self.broadcast_state("scenario_loaded")
+        return await self.get_state_dict()
+
+    async def spawn_random_obstacles(self, count: int, seed: int = 42) -> int:
+        placed = await asyncio.to_thread(
+            self._controller.spawn_random_temporary_obstacles, count, seed
+        )
+        await self.broadcast_state("obstacles_spawned")
+        return int(placed)
+
+    async def clear_obstacles(self) -> int:
+        removed = await asyncio.to_thread(self._controller.clear_temporary_obstacles)
+        await self.broadcast_state("obstacles_cleared")
+        return int(removed)
+
+    async def disable_aisle(self, row_y: int) -> int:
+        placed = await asyncio.to_thread(self._controller.disable_aisle_row, row_y)
+        await self.broadcast_state("aisle_disabled")
+        return int(placed)
+
+    async def enable_aisle(self, row_y: int) -> int:
+        removed = await asyncio.to_thread(self._controller.enable_aisle_row, row_y)
+        await self.broadcast_state("aisle_enabled")
+        return int(removed)
+
+    async def set_fleet_speed(self, movement_speed: float) -> dict[str, Any]:
+        await asyncio.to_thread(self._controller.set_all_robots_speed, movement_speed)
+        await self.broadcast_state("fleet_speed_updated")
+        return await self.get_state_dict()
+
+    async def set_fleet_size(self, target_count: int) -> dict[str, Any]:
+        async with self._step_lock:
+            await asyncio.to_thread(self._controller.set_fleet_size, target_count)
+        await self.broadcast_state("fleet_resized")
+        return await self.get_state_dict()
+
+    async def set_order_arrival_rate(self, orders_per_step: float) -> dict[str, Any]:
+        await asyncio.to_thread(self._controller.set_order_arrival_rate, orders_per_step)
+        await self.broadcast_state("arrival_rate_updated")
+        return await self.get_state_dict()
+
+    async def spawn_emergency_order(self) -> dict[str, Any]:
+        oid = await asyncio.to_thread(self._controller.spawn_emergency_order, 101)
+        await self.broadcast_state("emergency_order_created")
+        orders = await self.get_orders_list()
+        created = next((o for o in orders if o["id"] == int(oid.value)), None)
+        return created or {"id": int(oid.value)}
+
+    async def block_charging_station(
+        self, x: int | None = None, y: int | None = None
+    ) -> dict[str, int] | None:
+        pos = self._wm.GridPosition(x, y) if x is not None and y is not None else None
+        blocked = await asyncio.to_thread(self._controller.block_charging_station, pos)
+        await self.broadcast_state("charger_blocked")
+        if blocked is None:
+            return None
+        return {"x": int(blocked.x), "y": int(blocked.y)}
+
+    async def unblock_charging_stations(self) -> int:
+        count = await asyncio.to_thread(self._controller.unblock_charging_stations)
+        await self.broadcast_state("charger_unblocked")
+        return int(count)
+
+    async def get_events_list(self, limit: int = 80) -> list[dict[str, Any]]:
+        events = await asyncio.to_thread(self._controller.get_events, limit)
+        return [serialize_event(ev) for ev in events]
 
     async def get_state_dict(self) -> dict[str, Any]:
         snapshot = await asyncio.to_thread(self._controller.get_full_snapshot)

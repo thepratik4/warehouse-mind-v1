@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <unordered_map>
 
 namespace warehousemind::navigation {
 
@@ -21,6 +22,8 @@ struct SpaceTimeQueryOptions {
     double waitStepCost{1.0};
     std::size_t maxTimeHorizon{256};
     bool holdAtGoal{true};
+    const std::unordered_map<core::GridPosition, double>* congestionPenalties{nullptr};
+    double congestionWeight{0.0};
 };
 
 /**

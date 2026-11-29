@@ -142,6 +142,7 @@ export function WarehouseEnvironment({
   const chargerPylonRef = useRef<THREE.InstancedMesh>(null);
   const obstacleRef = useRef<THREE.InstancedMesh>(null);
   const aisleRef = useRef<THREE.InstancedMesh>(null);
+  const congestionRef = useRef<THREE.InstancedMesh>(null);
 
   useEffect(() => {
     const dummy = new THREE.Object3D();
@@ -173,7 +174,13 @@ export function WarehouseEnvironment({
     applyInstances(chargerPylonRef.current, parsedCells.chargers, 0.28);
     applyInstances(obstacleRef.current, parsedCells.obstacles, 0.25);
     applyInstances(aisleRef.current, parsedCells.aisleStripes, 0.009);
-  }, [height, parsedCells, width]);
+
+    const congestedCoords: [number, number][] = (warehouse.congested_cells ?? []).map((c) => [
+      c.position.x,
+      c.position.y,
+    ]);
+    applyInstances(congestionRef.current, congestedCoords, 0.02);
+  }, [height, parsedCells, warehouse.congested_cells, width]);
 
   const handleFloorClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation();
@@ -361,6 +368,21 @@ export function WarehouseEnvironment({
           emissive="#ef4444"
           emissiveIntensity={0.35}
           roughness={0.5}
+        />
+      </instancedMesh>
+
+      {/* Live cell traffic congestion hotspots */}
+      <instancedMesh
+        ref={congestionRef}
+        args={[undefined, undefined, maxCells]}
+      >
+        <boxGeometry args={[0.92, 0.02, 0.92]} />
+        <meshStandardMaterial
+          color="#f59e0b"
+          emissive="#ef4444"
+          emissiveIntensity={0.7}
+          transparent
+          opacity={0.48}
         />
       </instancedMesh>
     </group>

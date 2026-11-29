@@ -236,6 +236,30 @@ std::vector<core::GridPosition> Warehouse::findCellsOfType(core::CellType type) 
     return matches;
 }
 
+bool Warehouse::isIntersection(const core::GridPosition& pos) const noexcept {
+    if (!isTraversable(pos)) {
+        return false;
+    }
+    int traversableNeighbors = 0;
+    for (const auto& offset : kCardinalOffsets) {
+        if (isTraversable(core::GridPosition{pos.x + offset.x, pos.y + offset.y})) {
+            ++traversableNeighbors;
+        }
+    }
+    return traversableNeighbors >= 3;
+}
+
+std::size_t Warehouse::clearTemporaryObstacles() noexcept {
+    std::size_t removed = 0;
+    for (std::size_t i = 0; i < temporaryObstacles_.size(); ++i) {
+        if (temporaryObstacles_[i]) {
+            temporaryObstacles_[i] = false;
+            ++removed;
+        }
+    }
+    return removed;
+}
+
 std::string Warehouse::toAscii(
     const std::vector<std::pair<core::GridPosition, core::RobotId>>& robots) const {
     std::vector<char> canvas(

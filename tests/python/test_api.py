@@ -143,3 +143,42 @@ def test_background_execution_speed_pause_resume_and_websocket() -> None:
                     got_pong = True
                     break
             assert got_pong
+
+
+def test_advanced_navigation_controls_scenarios_and_events() -> None:
+    app = create_app(initial_speed_hz=20.0)
+    with TestClient(app) as client:
+        scenarios = client.get("/api/scenarios")
+        assert scenarios.status_code == 200
+        assert "bottleneck_crossroads" in scenarios.json()["scenarios"]
+
+        load_resp = client.post(
+            "/api/simulation/scenario", json={"scenario_name": "bottleneck_crossroads"}
+        )
+        assert load_resp.status_code == 200
+        assert load_resp.json()["active_scenario"] == "bottleneck_crossroads"
+
+        # Adjust fleet size, robot speed, arrival rate, emergency order, aisle disable, block charger
+        assert client.post("/api/robots/fleet-size", json={"target_count": 10}).status_code == 200
+        assert client.post("/api/robots/speed", json={"movement_speed": 1.0}).status_code == 200
+        assert (
+            client.post("/api/orders/arrival-rate", json={"orders_per_step": 0.5}).status_code == 200
+        )
+        em_resp = client.post("/api/orders/emergency")
+        assert em_resp.status_code == 201
+        assert em_resp.json()["priority"] == "Critical"
+
+        assert client.post("/api/aisles/disable", json={"row_y": 6}).status_code == 200
+        assert client.post("/api/obstacles/random", json={"count": 2, "seed": 5}).status_code == 200
+        assert client.post("/api/charging/block", json={}).status_code == 200
+
+        step_resp = client.post("/api/simulation/step", json={"steps": 10})
+        assert step_resp.status_code == 200
+        data = step_resp.json()
+        assert data["metrics"]["simulation"]["total_collisions"] == 0
+        assert len(data["recent_events"]) > 0
+
+        assert client.post("/api/charging/unblock").status_code == 200
+        assert client.post("/api/aisles/enable", json={"row_y": 6}).status_code == 200
+        assert client.delete("/api/obstacles/all").status_code == 200
+

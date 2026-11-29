@@ -71,15 +71,34 @@ target_compile_definitions(warehousemind_app
         WAREHOUSEMIND_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
+# Reproducible benchmark executable
+add_executable(warehousemind_benchmark
+    src/app/benchmark.cpp
+)
+
+target_link_libraries(warehousemind_benchmark
+    PRIVATE
+        WarehouseMind::Core
+)
+
+target_compile_definitions(warehousemind_benchmark
+    PRIVATE
+        WAREHOUSEMIND_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
 if(MSVC)
     target_compile_options(warehousemind_app PRIVATE /W4 /permissive-)
+    target_compile_options(warehousemind_benchmark PRIVATE /W4 /permissive-)
     if(WAREHOUSEMIND_WARNINGS_AS_ERRORS)
         target_compile_options(warehousemind_app PRIVATE /WX)
+        target_compile_options(warehousemind_benchmark PRIVATE /WX)
     endif()
 else()
     target_compile_options(warehousemind_app PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(warehousemind_benchmark PRIVATE -Wall -Wextra -Wpedantic)
     if(WAREHOUSEMIND_WARNINGS_AS_ERRORS)
         target_compile_options(warehousemind_app PRIVATE -Werror)
+        target_compile_options(warehousemind_benchmark PRIVATE -Werror)
     endif()
 endif()
 

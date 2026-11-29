@@ -20,6 +20,7 @@ add_executable(warehousemind_tests
     test_simulation_engine.cpp
     test_multi_agent_coordination.cpp
     test_task_scheduler.cpp
+    test_advanced_navigation.cpp
 )
 
 target_link_libraries(warehousemind_tests

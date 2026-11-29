@@ -125,6 +125,17 @@ public:
     [[nodiscard]] std::vector<core::GridPosition> findCellsOfType(core::CellType type) const;
 
     /**
+     * @brief Returns true if pos is traversable and has >= 3 traversable cardinal neighbors.
+     */
+    [[nodiscard]] bool isIntersection(const core::GridPosition& pos) const noexcept;
+
+    /**
+     * @brief Clears all dynamic TemporaryObstacle overlays across the grid.
+     * @return Number of obstacles removed.
+     */
+    std::size_t clearTemporaryObstacles() noexcept;
+
+    /**
      * @brief Renders the current map state (plus optional robot markers) as an ASCII string.
      */
     [[nodiscard]] std::string toAscii(

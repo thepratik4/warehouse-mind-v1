@@ -11,15 +11,23 @@ from fastapi.responses import JSONResponse
 
 from .runner import SimulationService
 from .schemas import (
+    AisleToggleRequest,
+    BlockChargerRequest,
     CreateOrderRequest,
     CreateSimulationRequest,
+    FleetSizeRequest,
     GenerateOrdersRequest,
+    LoadScenarioRequest,
     LoadWarehouseRequest,
     ObstacleRequest,
+    OrderArrivalRateRequest,
     OrderStateSchema,
     PerformanceMetricsSchema,
+    RandomObstaclesRequest,
     RobotAvailabilityRequest,
+    RobotSpeedRequest,
     RobotStateSchema,
+    SimulationEventSchema,
     SimulationStateSchema,
     SpawnRobotRequest,
     SpeedConfigRequest,
@@ -194,6 +202,72 @@ def create_app(initial_speed_hz: float = 4.0) -> FastAPI:
     @app.get("/api/metrics", response_model=PerformanceMetricsSchema)
     async def get_metrics() -> dict[str, Any]:
         return await service.get_metrics_dict()
+
+    @app.get("/api/scenarios")
+    async def list_scenarios() -> dict[str, list[str]]:
+        return {"scenarios": service.available_scenarios()}
+
+    @app.post("/api/simulation/scenario", response_model=SimulationStateSchema)
+    async def load_scenario(payload: LoadScenarioRequest) -> dict[str, Any]:
+        return await service.load_scenario(payload.scenario_name)
+
+    @app.post("/api/obstacles/random")
+    async def spawn_random_obstacles(payload: RandomObstaclesRequest) -> dict[str, int]:
+        placed = await service.spawn_random_obstacles(payload.count, payload.seed)
+        return {"placed": placed}
+
+    @app.delete("/api/obstacles/all")
+    async def clear_obstacles() -> dict[str, int]:
+        removed = await service.clear_obstacles()
+        return {"removed": removed}
+
+    @app.post("/api/aisles/disable")
+    async def disable_aisle(payload: AisleToggleRequest) -> dict[str, int]:
+        placed = await service.disable_aisle(payload.row_y)
+        return {"row_y": payload.row_y, "obstacles_placed": placed}
+
+    @app.post("/api/aisles/enable")
+    async def enable_aisle(payload: AisleToggleRequest) -> dict[str, int]:
+        removed = await service.enable_aisle(payload.row_y)
+        return {"row_y": payload.row_y, "obstacles_removed": removed}
+
+    @app.post("/api/robots/speed", response_model=SimulationStateSchema)
+    async def set_fleet_speed(payload: RobotSpeedRequest) -> dict[str, Any]:
+        return await service.set_fleet_speed(payload.movement_speed)
+
+    @app.post("/api/robots/fleet-size", response_model=SimulationStateSchema)
+    async def set_fleet_size(payload: FleetSizeRequest) -> dict[str, Any]:
+        return await service.set_fleet_size(payload.target_count)
+
+    @app.post("/api/orders/arrival-rate", response_model=SimulationStateSchema)
+    async def set_order_arrival_rate(payload: OrderArrivalRateRequest) -> dict[str, Any]:
+        return await service.set_order_arrival_rate(payload.orders_per_step)
+
+    @app.post("/api/orders/emergency", response_model=OrderStateSchema, status_code=201)
+    async def spawn_emergency_order() -> dict[str, Any]:
+        return await service.spawn_emergency_order()
+
+    @app.post("/api/charging/block")
+    async def block_charging_station(
+        payload: BlockChargerRequest | None = None,
+    ) -> dict[str, Any]:
+        x = payload.x if payload is not None else None
+        y = payload.y if payload is not None else None
+        blocked = await service.block_charging_station(x, y)
+        if blocked is None:
+            raise HTTPException(
+                status_code=400, detail="No unoccupied charging station available to block."
+            )
+        return {"blocked": True, "position": blocked}
+
+    @app.post("/api/charging/unblock")
+    async def unblock_charging_stations() -> dict[str, int]:
+        unblocked = await service.unblock_charging_stations()
+        return {"unblocked": unblocked}
+
+    @app.get("/api/events", response_model=list[SimulationEventSchema])
+    async def get_events(limit: int = 80) -> list[dict[str, Any]]:
+        return await service.get_events_list(limit)
 
     @app.websocket("/ws/simulation")
     async def simulation_websocket(websocket: WebSocket) -> None:

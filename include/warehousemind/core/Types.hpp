@@ -108,6 +108,10 @@ struct SimulationMetrics {
     std::uint64_t deadlocksDetected{0};
     std::uint64_t deadlocksResolved{0};
     std::uint64_t maxWaitingDuration{0};
+    std::uint64_t obstacleDetections{0};
+    std::uint64_t congestionEvents{0};
+    std::uint64_t intersectionArbitrations{0};
+    std::size_t activeCongestedCells{0};
 
     [[nodiscard]] constexpr std::uint64_t totalCollisions() const noexcept {
         return vertexCollisions + edgeSwapCollisions;
@@ -133,6 +137,11 @@ struct SimulationConfig {
     bool allowChargingAtStation{true};    ///< Automatically recharge idle robots parked on a ChargingStation.
     bool enableSpaceTimeCoordination{true}; ///< Coordinate multi-robot routes using a space-time reservation table.
     std::uint64_t deadlockWaitThreshold{3}; ///< Consecutive wait/block steps before stalled-cluster deadlock check triggers.
+    bool enableCongestionAwareRouting{true}; ///< Penalize high-traffic cells during route planning.
+    double congestionPenaltyWeight{0.75};    ///< Extra path cost per unit of traffic density at a cell.
+    double congestionAlertThreshold{2.5};    ///< Cell traffic density threshold considered congested.
+    bool enableIntersectionPriority{true};   ///< Enforce priority-based admission at >=3-way junctions.
+    std::size_t obstacleLookaheadSteps{3};   ///< Waypoints ahead to scan for dynamic obstacles each tick.
 };
 
 /**

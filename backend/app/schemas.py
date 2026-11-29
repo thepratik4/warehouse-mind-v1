@@ -31,12 +31,28 @@ class LoadWarehouseRequest(BaseModel):
     ascii_lines: list[str] | None = None
 
 
+class LoadScenarioRequest(BaseModel):
+    scenario_name: str
+
+
 class StartSimulationRequest(BaseModel):
     speed_hz: float | None = Field(default=None, gt=0.0, le=120.0)
 
 
 class SpeedConfigRequest(BaseModel):
     speed_hz: float = Field(gt=0.0, le=120.0, description="Simulation timesteps per second.")
+
+
+class RobotSpeedRequest(BaseModel):
+    movement_speed: float = Field(gt=0.0, le=10.0, description="Robot speed in cells/second.")
+
+
+class FleetSizeRequest(BaseModel):
+    target_count: int = Field(ge=0, le=50)
+
+
+class OrderArrivalRateRequest(BaseModel):
+    orders_per_step: float = Field(ge=0.0, le=5.0)
 
 
 class StepSimulationRequest(BaseModel):
@@ -70,6 +86,35 @@ class ObstacleRequest(BaseModel):
     y: int
 
 
+class RandomObstaclesRequest(BaseModel):
+    count: int = Field(default=3, ge=1, le=100)
+    seed: int = 42
+
+
+class AisleToggleRequest(BaseModel):
+    row_y: int = Field(ge=1)
+
+
+class BlockChargerRequest(BaseModel):
+    x: int | None = None
+    y: int | None = None
+
+
+class CongestedCellSchema(BaseModel):
+    position: GridPositionSchema
+    traffic_density: float
+
+
+class SimulationEventSchema(BaseModel):
+    id: int
+    timestep: int
+    type: str
+    robot_id: int | None
+    order_id: int | None
+    position: GridPositionSchema | None
+    message: str
+
+
 class RobotStateSchema(BaseModel):
     id: int
     position: GridPositionSchema
@@ -95,6 +140,7 @@ class WarehouseStateSchema(BaseModel):
     drop_off_stations: list[GridPositionSchema]
     charging_stations: list[GridPositionSchema]
     temporary_obstacles: list[GridPositionSchema]
+    congested_cells: list[CongestedCellSchema]
 
 
 class OrderStateSchema(BaseModel):
@@ -119,6 +165,10 @@ class SimulationMetricsSchema(BaseModel):
     deadlocks_detected: int
     deadlocks_resolved: int
     max_waiting_duration: int
+    obstacle_detections: int
+    congestion_events: int
+    intersection_arbitrations: int
+    active_congested_cells: int
 
 
 class SchedulerStatisticsSchema(BaseModel):
@@ -142,10 +192,14 @@ class SimulationStateSchema(BaseModel):
     timestep: int
     simulation_time_seconds: float
     speed_hz: float
+    robot_speed_multiplier: float
+    order_arrival_rate: float
+    active_scenario: str
     warehouse: WarehouseStateSchema
     robots: list[RobotStateSchema]
     orders: list[OrderStateSchema]
     metrics: PerformanceMetricsSchema
+    recent_events: list[SimulationEventSchema]
 
 
 def _pos_dict(pos: Any) -> dict[str, int]:
@@ -180,6 +234,10 @@ def serialize_warehouse(wh: Any) -> dict[str, Any]:
         "drop_off_stations": [_pos_dict(p) for p in wh.drop_off_stations],
         "charging_stations": [_pos_dict(p) for p in wh.charging_stations],
         "temporary_obstacles": [_pos_dict(p) for p in wh.temporary_obstacles],
+        "congested_cells": [
+            {"position": _pos_dict(c.position), "traffic_density": float(c.traffic_density)}
+            for c in wh.congested_cells
+        ],
     }
 
 
@@ -203,6 +261,18 @@ def serialize_order(order: Any) -> dict[str, Any]:
     }
 
 
+def serialize_event(ev: Any) -> dict[str, Any]:
+    return {
+        "id": int(ev.id),
+        "timestep": int(ev.timestep),
+        "type": ev.type.name,
+        "robot_id": int(ev.robot_id.value) if ev.robot_id is not None else None,
+        "order_id": int(ev.order_id) if ev.order_id is not None else None,
+        "position": _pos_dict(ev.position) if ev.position is not None else None,
+        "message": str(ev.message),
+    }
+
+
 def serialize_metrics(metrics: Any) -> dict[str, Any]:
     sim = metrics.simulation
     sched = metrics.scheduler
@@ -217,6 +287,10 @@ def serialize_metrics(metrics: Any) -> dict[str, Any]:
             "deadlocks_detected": int(sim.deadlocks_detected),
             "deadlocks_resolved": int(sim.deadlocks_resolved),
             "max_waiting_duration": int(sim.max_waiting_duration),
+            "obstacle_detections": int(sim.obstacle_detections),
+            "congestion_events": int(sim.congestion_events),
+            "intersection_arbitrations": int(sim.intersection_arbitrations),
+            "active_congested_cells": int(sim.active_congested_cells),
         },
         "scheduler": {
             "orders_created": int(sched.orders_created),
@@ -237,8 +311,12 @@ def serialize_full_snapshot(snapshot: Any, speed_hz: float) -> dict[str, Any]:
         "timestep": int(snapshot.timestep),
         "simulation_time_seconds": float(snapshot.simulation_time_seconds),
         "speed_hz": float(speed_hz),
+        "robot_speed_multiplier": float(snapshot.robot_speed_multiplier),
+        "order_arrival_rate": float(snapshot.order_arrival_rate),
+        "active_scenario": str(snapshot.active_scenario),
         "warehouse": serialize_warehouse(snapshot.warehouse),
         "robots": [serialize_robot(r) for r in snapshot.robots],
         "orders": [serialize_order(o) for o in snapshot.orders],
         "metrics": serialize_metrics(snapshot.metrics),
+        "recent_events": [serialize_event(ev) for ev in snapshot.recent_events],
     }

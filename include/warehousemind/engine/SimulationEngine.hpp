@@ -1,6 +1,7 @@
 #pragma once
 
 #include "warehousemind/agents/Robot.hpp"
+#include "warehousemind/core/SimulationEvent.hpp"
 #include "warehousemind/core/Types.hpp"
 #include "warehousemind/engine/ISimulationObserver.hpp"
 #include "warehousemind/navigation/IPathfinder.hpp"
@@ -123,6 +124,21 @@ public:
     bool incrementRobotCompletedOrders(core::RobotId robotId) noexcept;
 
     /**
+     * @brief Updates movement speed (cells/s) for a single robot.
+     */
+    bool setRobotSpeed(core::RobotId robotId, double cellsPerSecond);
+
+    /**
+     * @brief Updates movement speed (cells/s) for all robots in the fleet.
+     */
+    void setAllRobotsSpeed(double cellsPerSecond);
+
+    /**
+     * @brief Removes an idle robot from the simulation and vacates its cell.
+     */
+    bool removeIdleRobot(core::RobotId robotId);
+
+    /**
      * @brief Returns all registered robot IDs in deterministic spawn order.
      */
     [[nodiscard]] std::vector<core::RobotId> robotIds() const;
@@ -153,12 +169,27 @@ public:
     /**
      * @brief Places a dynamic TemporaryObstacle at pos in the underlying warehouse.
      */
-    bool placeTemporaryObstacle(const core::GridPosition& pos) noexcept;
+    bool placeTemporaryObstacle(const core::GridPosition& pos);
 
     /**
      * @brief Removes a dynamic TemporaryObstacle from pos in the underlying warehouse.
      */
-    bool removeTemporaryObstacle(const core::GridPosition& pos) noexcept;
+    bool removeTemporaryObstacle(const core::GridPosition& pos);
+
+    /**
+     * @brief Clears all dynamic temporary obstacles from the warehouse.
+     */
+    std::size_t clearTemporaryObstacles();
+
+    /**
+     * @brief Appends a structured event to the engine's chronological event log.
+     */
+    void recordEvent(
+        core::SimulationEventType type,
+        std::string message,
+        std::optional<core::RobotId> robotId = std::nullopt,
+        std::optional<std::uint32_t> orderId = std::nullopt,
+        std::optional<core::GridPosition> position = std::nullopt);
 
     /**
      * @brief Registers an observer notified at the end of every simulation timestep.
@@ -189,6 +220,11 @@ public:
     [[nodiscard]] const core::SimulationConfig& config() const noexcept { return config_; }
     [[nodiscard]] const core::BatteryModel& batteryModel() const noexcept { return batteryModel_; }
     [[nodiscard]] const core::SimulationMetrics& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] const core::SimulationEventLog& eventLog() const noexcept { return eventLog_; }
+    [[nodiscard]] const std::unordered_map<core::GridPosition, double>& cellTraffic() const noexcept {
+        return cellTraffic_;
+    }
+    [[nodiscard]] std::vector<std::pair<core::GridPosition, double>> congestedCells() const;
     [[nodiscard]] std::uint64_t currentTimestep() const noexcept { return timestep_; }
     [[nodiscard]] double currentTimeSeconds() const noexcept { return simulationTimeSeconds_; }
     [[nodiscard]] std::size_t robotCount() const noexcept { return robots_.size(); }
@@ -208,6 +244,8 @@ private:
         const agents::Robot& yielder,
         const std::vector<core::GridPosition>& avoidCells) const;
     void detectAndRecoverDeadlocks();
+    void updateCongestionMetrics();
+    [[nodiscard]] bool hasUpcomingObstacle(const agents::Robot& robot) const noexcept;
     void measureStepCollisions(const std::vector<core::GridPosition>& prevPositions);
     [[nodiscard]] StepSummary buildStepSummary() const;
 
@@ -218,6 +256,9 @@ private:
     core::SimulationConfig config_{};
     core::BatteryModel batteryModel_{};
     core::SimulationMetrics metrics_{};
+    core::SimulationEventLog eventLog_{500};
+    std::unordered_map<core::GridPosition, double> cellTraffic_{};
+    std::unordered_map<core::GridPosition, bool> activeCongestedFlags_{};
 
     std::uint32_t nextRobotId_{1};
     std::uint64_t timestep_{0};

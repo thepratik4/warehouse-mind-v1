@@ -1,5 +1,6 @@
 #pragma once
 
+#include "warehousemind/core/SimulationEvent.hpp"
 #include "warehousemind/core/Types.hpp"
 #include "warehousemind/engine/SimulationEngine.hpp"
 #include "warehousemind/tasks/Order.hpp"
@@ -59,6 +60,14 @@ struct RobotStateSnapshot {
 };
 
 /**
+ * @brief Snapshot of a congested cell and its smoothed traffic density.
+ */
+struct CongestedCellSnapshot {
+    core::GridPosition position{};
+    double trafficDensity{0.0};
+};
+
+/**
  * @brief Complete thread-safe snapshot of the warehouse map and station coordinates.
  */
 struct WarehouseStateSnapshot {
@@ -70,6 +79,7 @@ struct WarehouseStateSnapshot {
     std::vector<core::GridPosition> dropOffStations{};
     std::vector<core::GridPosition> chargingStations{};
     std::vector<core::GridPosition> temporaryObstacles{};
+    std::vector<CongestedCellSnapshot> congestedCells{};
 };
 
 /**
@@ -102,16 +112,18 @@ struct FullSimulationSnapshot {
     SimulationRunState runState{SimulationRunState::Idle};
     std::uint64_t timestep{0};
     double simulationTimeSeconds{0.0};
+    double robotSpeedMultiplier{1.0};
+    double orderArrivalRate{0.0};
+    std::string activeScenario{"custom"};
     WarehouseStateSnapshot warehouse{};
     std::vector<RobotStateSnapshot> robots{};
     std::vector<OrderStateSnapshot> orders{};
     PerformanceMetricsSnapshot metrics{};
+    std::vector<core::SimulationEvent> recentEvents{};
 };
 
 /**
  * @brief Thread-safe high-level facade managing SimulationEngine + TaskScheduler lifecycle.
- *
- * Designed for direct C++ usage as well as Python/pybind11 and FastAPI control.
  */
 class SimulationController {
 public:
@@ -137,14 +149,37 @@ public:
     void loadWarehouseFromFile(const std::filesystem::path& path);
     void loadWarehouseFromAscii(const std::vector<std::string>& lines);
 
+    /**
+     * @brief Loads a built-in configurable scenario:
+     *        "standard_30x30", "high_density_20", "bottleneck_crossroads", or "charging_stress".
+     */
+    void loadScenario(
+        const std::string& scenarioName,
+        const std::filesystem::path& defaultMapPath = {});
+
+    [[nodiscard]] static std::vector<std::string> availableScenarios();
+
     core::RobotId spawnRobot(
         const core::GridPosition& position,
         double movementSpeed = 1.0,
         double initialBatteryPercentage = 100.0);
 
     bool setRobotAvailable(core::RobotId robotId, bool available);
+    bool setRobotSpeed(core::RobotId robotId, double movementSpeed);
+    void setAllRobotsSpeed(double movementSpeed);
+    std::size_t setFleetSize(std::size_t targetCount);
+
     bool placeTemporaryObstacle(const core::GridPosition& position);
     bool removeTemporaryObstacle(const core::GridPosition& position);
+    std::size_t spawnRandomTemporaryObstacles(std::size_t count, std::uint32_t seed = 42);
+    std::size_t clearTemporaryObstacles();
+
+    std::size_t disableAisleRow(int rowY);
+    std::size_t enableAisleRow(int rowY);
+
+    std::optional<core::GridPosition> blockChargingStation(
+        std::optional<core::GridPosition> position = std::nullopt);
+    std::size_t unblockChargingStations();
 
     tasks::OrderId createOrder(
         const core::GridPosition& pickupLocation,
@@ -158,7 +193,9 @@ public:
         const core::GridPosition& dropOffLocation,
         core::TaskUrgency priority = core::TaskUrgency::Normal);
 
+    tasks::OrderId spawnEmergencyOrder(std::uint32_t seed = 101);
     std::vector<tasks::OrderId> generateOrders(std::size_t count, std::uint32_t seed = 42);
+    void setOrderArrivalRate(double ordersPerStep);
 
     void start();
     void pause();
@@ -175,6 +212,7 @@ public:
     [[nodiscard]] WarehouseStateSnapshot getWarehouseState() const;
     [[nodiscard]] std::vector<OrderStateSnapshot> getOrders() const;
     [[nodiscard]] PerformanceMetricsSnapshot getMetrics() const;
+    [[nodiscard]] std::vector<core::SimulationEvent> getEvents(std::size_t limit = 80) const;
     [[nodiscard]] FullSimulationSnapshot getFullSnapshot() const;
 
 private:
@@ -182,6 +220,11 @@ private:
     void validateOrderLocationsLocked(
         const core::GridPosition& pickup,
         const core::GridPosition& dropOff) const;
+    std::vector<tasks::OrderId> generateOrdersLocked(
+        std::size_t count,
+        std::uint32_t seed,
+        std::optional<core::TaskUrgency> fixedPriority = std::nullopt);
+    void processAutoOrderArrivalsLocked();
     [[nodiscard]] std::vector<RobotStateSnapshot> buildRobotStatesLocked() const;
     [[nodiscard]] WarehouseStateSnapshot buildWarehouseStateLocked() const;
     [[nodiscard]] std::vector<OrderStateSnapshot> buildOrdersLocked() const;
@@ -196,6 +239,13 @@ private:
     std::unique_ptr<SimulationEngine> engine_{};
     std::unique_ptr<tasks::TaskScheduler> scheduler_{};
     SimulationRunState runState_{SimulationRunState::Idle};
+
+    std::string activeScenario_{"custom"};
+    double fleetSpeed_{1.0};
+    double orderArrivalRatePerStep_{0.0};
+    double orderArrivalAccumulator_{0.0};
+    std::uint32_t autoOrderSeed_{1000};
+    std::vector<core::GridPosition> blockedChargers_{};
 };
 
 } // namespace warehousemind::engine

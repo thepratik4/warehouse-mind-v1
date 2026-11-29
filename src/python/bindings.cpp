@@ -2,6 +2,7 @@
 #include <pybind11/stl.h>
 #include <pybind11/stl/filesystem.h>
 
+#include "warehousemind/core/SimulationEvent.hpp"
 #include "warehousemind/core/Types.hpp"
 #include "warehousemind/engine/ISimulationObserver.hpp"
 #include "warehousemind/engine/SimulationController.hpp"
@@ -96,6 +97,25 @@ PYBIND11_MODULE(warehousemind_py, m) {
         .value("Running", SimulationRunState::Running)
         .value("Paused", SimulationRunState::Paused);
 
+    py::enum_<SimulationEventType>(m, "SimulationEventType")
+        .value("RobotSpawned", SimulationEventType::RobotSpawned)
+        .value("ObstaclePlaced", SimulationEventType::ObstaclePlaced)
+        .value("ObstacleRemoved", SimulationEventType::ObstacleRemoved)
+        .value("ObstacleDetected", SimulationEventType::ObstacleDetected)
+        .value("RouteRecalculated", SimulationEventType::RouteRecalculated)
+        .value("CongestionDetected", SimulationEventType::CongestionDetected)
+        .value("IntersectionArbitrated", SimulationEventType::IntersectionArbitrated)
+        .value("DeadlockDetected", SimulationEventType::DeadlockDetected)
+        .value("DeadlockResolved", SimulationEventType::DeadlockResolved)
+        .value("OrderCreated", SimulationEventType::OrderCreated)
+        .value("OrderAssigned", SimulationEventType::OrderAssigned)
+        .value("OrderPickedUp", SimulationEventType::OrderPickedUp)
+        .value("OrderCompleted", SimulationEventType::OrderCompleted)
+        .value("OrderReassigned", SimulationEventType::OrderReassigned)
+        .value("ChargingStarted", SimulationEventType::ChargingStarted)
+        .value("ChargingCompleted", SimulationEventType::ChargingCompleted)
+        .value("ChargingStationBlocked", SimulationEventType::ChargingStationBlocked);
+
     // Config structs
     py::class_<BatteryModel>(m, "BatteryModel")
         .def(py::init<>())
@@ -110,7 +130,12 @@ PYBIND11_MODULE(warehousemind_py, m) {
         .def_readwrite("enable_auto_replan", &SimulationConfig::enableAutoReplan)
         .def_readwrite("allow_charging_at_station", &SimulationConfig::allowChargingAtStation)
         .def_readwrite("enable_space_time_coordination", &SimulationConfig::enableSpaceTimeCoordination)
-        .def_readwrite("deadlock_wait_threshold", &SimulationConfig::deadlockWaitThreshold);
+        .def_readwrite("deadlock_wait_threshold", &SimulationConfig::deadlockWaitThreshold)
+        .def_readwrite("enable_congestion_aware_routing", &SimulationConfig::enableCongestionAwareRouting)
+        .def_readwrite("congestion_penalty_weight", &SimulationConfig::congestionPenaltyWeight)
+        .def_readwrite("congestion_alert_threshold", &SimulationConfig::congestionAlertThreshold)
+        .def_readwrite("enable_intersection_priority", &SimulationConfig::enableIntersectionPriority)
+        .def_readwrite("obstacle_lookahead_steps", &SimulationConfig::obstacleLookaheadSteps);
 
     py::class_<SchedulerConfig>(m, "SchedulerConfig")
         .def(py::init<>())
@@ -155,6 +180,10 @@ PYBIND11_MODULE(warehousemind_py, m) {
         .def_readonly("deadlocks_detected", &SimulationMetrics::deadlocksDetected)
         .def_readonly("deadlocks_resolved", &SimulationMetrics::deadlocksResolved)
         .def_readonly("max_waiting_duration", &SimulationMetrics::maxWaitingDuration)
+        .def_readonly("obstacle_detections", &SimulationMetrics::obstacleDetections)
+        .def_readonly("congestion_events", &SimulationMetrics::congestionEvents)
+        .def_readonly("intersection_arbitrations", &SimulationMetrics::intersectionArbitrations)
+        .def_readonly("active_congested_cells", &SimulationMetrics::activeCongestedCells)
         .def("total_collisions", &SimulationMetrics::totalCollisions);
 
     py::class_<SchedulerStatistics>(m, "SchedulerStatistics")
@@ -166,6 +195,19 @@ PYBIND11_MODULE(warehousemind_py, m) {
         .def_readonly("unassigned_orders", &SchedulerStatistics::unassignedOrders)
         .def_readonly("orders_reassigned", &SchedulerStatistics::ordersReassigned)
         .def_readonly("charging_dispatches", &SchedulerStatistics::chargingDispatches);
+
+    py::class_<SimulationEvent>(m, "SimulationEvent")
+        .def_readonly("id", &SimulationEvent::id)
+        .def_readonly("timestep", &SimulationEvent::timestep)
+        .def_readonly("type", &SimulationEvent::type)
+        .def_readonly("robot_id", &SimulationEvent::robotId)
+        .def_readonly("order_id", &SimulationEvent::orderId)
+        .def_readonly("position", &SimulationEvent::position)
+        .def_readonly("message", &SimulationEvent::message);
+
+    py::class_<CongestedCellSnapshot>(m, "CongestedCellSnapshot")
+        .def_readonly("position", &CongestedCellSnapshot::position)
+        .def_readonly("traffic_density", &CongestedCellSnapshot::trafficDensity);
 
     py::class_<RobotSnapshot>(m, "RobotSnapshot")
         .def_readonly("id", &RobotSnapshot::id)
@@ -207,7 +249,8 @@ PYBIND11_MODULE(warehousemind_py, m) {
         .def_readonly("pickup_stations", &WarehouseStateSnapshot::pickupStations)
         .def_readonly("drop_off_stations", &WarehouseStateSnapshot::dropOffStations)
         .def_readonly("charging_stations", &WarehouseStateSnapshot::chargingStations)
-        .def_readonly("temporary_obstacles", &WarehouseStateSnapshot::temporaryObstacles);
+        .def_readonly("temporary_obstacles", &WarehouseStateSnapshot::temporaryObstacles)
+        .def_readonly("congested_cells", &WarehouseStateSnapshot::congestedCells);
 
     py::class_<OrderStateSnapshot>(m, "OrderStateSnapshot")
         .def_readonly("id", &OrderStateSnapshot::id)
@@ -228,10 +271,14 @@ PYBIND11_MODULE(warehousemind_py, m) {
         .def_readonly("run_state", &FullSimulationSnapshot::runState)
         .def_readonly("timestep", &FullSimulationSnapshot::timestep)
         .def_readonly("simulation_time_seconds", &FullSimulationSnapshot::simulationTimeSeconds)
+        .def_readonly("robot_speed_multiplier", &FullSimulationSnapshot::robotSpeedMultiplier)
+        .def_readonly("order_arrival_rate", &FullSimulationSnapshot::orderArrivalRate)
+        .def_readonly("active_scenario", &FullSimulationSnapshot::activeScenario)
         .def_readonly("warehouse", &FullSimulationSnapshot::warehouse)
         .def_readonly("robots", &FullSimulationSnapshot::robots)
         .def_readonly("orders", &FullSimulationSnapshot::orders)
-        .def_readonly("metrics", &FullSimulationSnapshot::metrics);
+        .def_readonly("metrics", &FullSimulationSnapshot::metrics)
+        .def_readonly("recent_events", &FullSimulationSnapshot::recentEvents);
 
     // Main C++ SimulationController facade
     py::class_<SimulationController>(m, "SimulationController")
@@ -250,12 +297,16 @@ PYBIND11_MODULE(warehousemind_py, m) {
                     py::arg("sim_config") = SimulationConfig{},
                     py::arg("battery_model") = BatteryModel{},
                     py::arg("scheduler_config") = SchedulerConfig{})
+        .def_static("available_scenarios", &SimulationController::availableScenarios)
         .def("load_warehouse_config", &SimulationController::loadWarehouseConfig,
              py::arg("config"))
         .def("load_warehouse_from_file", &SimulationController::loadWarehouseFromFile,
              py::arg("path"))
         .def("load_warehouse_from_ascii", &SimulationController::loadWarehouseFromAscii,
              py::arg("lines"))
+        .def("load_scenario", &SimulationController::loadScenario,
+             py::arg("scenario_name"),
+             py::arg("default_map_path") = std::filesystem::path{})
         .def("spawn_robot", &SimulationController::spawnRobot,
              py::arg("position"),
              py::arg("movement_speed") = 1.0,
@@ -263,10 +314,28 @@ PYBIND11_MODULE(warehousemind_py, m) {
         .def("set_robot_available", &SimulationController::setRobotAvailable,
              py::arg("robot_id"),
              py::arg("available"))
+        .def("set_robot_speed", &SimulationController::setRobotSpeed,
+             py::arg("robot_id"),
+             py::arg("movement_speed"))
+        .def("set_all_robots_speed", &SimulationController::setAllRobotsSpeed,
+             py::arg("movement_speed"))
+        .def("set_fleet_size", &SimulationController::setFleetSize,
+             py::arg("target_count"))
         .def("place_temporary_obstacle", &SimulationController::placeTemporaryObstacle,
              py::arg("position"))
         .def("remove_temporary_obstacle", &SimulationController::removeTemporaryObstacle,
              py::arg("position"))
+        .def("spawn_random_temporary_obstacles", &SimulationController::spawnRandomTemporaryObstacles,
+             py::arg("count"),
+             py::arg("seed") = 42)
+        .def("clear_temporary_obstacles", &SimulationController::clearTemporaryObstacles)
+        .def("disable_aisle_row", &SimulationController::disableAisleRow,
+             py::arg("row_y"))
+        .def("enable_aisle_row", &SimulationController::enableAisleRow,
+             py::arg("row_y"))
+        .def("block_charging_station", &SimulationController::blockChargingStation,
+             py::arg("position") = std::nullopt)
+        .def("unblock_charging_stations", &SimulationController::unblockChargingStations)
         .def("create_order", &SimulationController::createOrder,
              py::arg("pickup_location"),
              py::arg("drop_off_location"),
@@ -277,9 +346,13 @@ PYBIND11_MODULE(warehousemind_py, m) {
              py::arg("pickup_location"),
              py::arg("drop_off_location"),
              py::arg("priority") = TaskUrgency::Normal)
+        .def("spawn_emergency_order", &SimulationController::spawnEmergencyOrder,
+             py::arg("seed") = 101)
         .def("generate_orders", &SimulationController::generateOrders,
              py::arg("count"),
              py::arg("seed") = 42)
+        .def("set_order_arrival_rate", &SimulationController::setOrderArrivalRate,
+             py::arg("orders_per_step"))
         .def("start", &SimulationController::start)
         .def("pause", &SimulationController::pause)
         .def("resume", &SimulationController::resume)
@@ -299,6 +372,9 @@ PYBIND11_MODULE(warehousemind_py, m) {
         .def("get_orders", &SimulationController::getOrders,
              py::call_guard<py::gil_scoped_release>())
         .def("get_metrics", &SimulationController::getMetrics,
+             py::call_guard<py::gil_scoped_release>())
+        .def("get_events", &SimulationController::getEvents,
+             py::arg("limit") = 80,
              py::call_guard<py::gil_scoped_release>())
         .def("get_full_snapshot", &SimulationController::getFullSnapshot,
              py::call_guard<py::gil_scoped_release>());

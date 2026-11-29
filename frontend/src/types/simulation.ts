@@ -23,6 +23,21 @@ export type OrderStatus =
 
 export type SimulationRunState = "Idle" | "Running" | "Paused";
 
+export interface CongestedCell {
+  position: GridPosition;
+  traffic_density: number;
+}
+
+export interface SimulationEvent {
+  id: number;
+  timestep: number;
+  type: string;
+  robot_id: number | null;
+  order_id: number | null;
+  position: GridPosition | null;
+  message: string;
+}
+
 export interface RobotState {
   id: number;
   position: GridPosition;
@@ -48,6 +63,7 @@ export interface WarehouseState {
   drop_off_stations: GridPosition[];
   charging_stations: GridPosition[];
   temporary_obstacles: GridPosition[];
+  congested_cells: CongestedCell[];
 }
 
 export interface OrderState {
@@ -72,6 +88,10 @@ export interface SimulationMetrics {
   deadlocks_detected: number;
   deadlocks_resolved: number;
   max_waiting_duration: number;
+  obstacle_detections: number;
+  congestion_events: number;
+  intersection_arbitrations: number;
+  active_congested_cells: number;
 }
 
 export interface SchedulerStatistics {
@@ -95,13 +115,17 @@ export interface SimulationState {
   timestep: number;
   simulation_time_seconds: number;
   speed_hz: number;
+  robot_speed_multiplier: number;
+  order_arrival_rate: number;
+  active_scenario: string;
   warehouse: WarehouseState;
   robots: RobotState[];
   orders: OrderState[];
   metrics: PerformanceMetrics;
+  recent_events: SimulationEvent[];
 }
 
 export interface SimulationWsMessage {
-  type: "snapshot" | "step" | "state" | "started" | "paused" | "resumed" | "reset" | "robot_spawned" | "robot_updated" | "order_created" | "orders_generated" | "obstacle_placed" | "obstacle_removed" | "speed_updated" | "warehouse_loaded" | "pong";
+  type: string;
   data?: SimulationState;
 }

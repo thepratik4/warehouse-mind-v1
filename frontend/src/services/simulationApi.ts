@@ -48,6 +48,14 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 export const simulationApi = {
   getState: (): Promise<SimulationState> => requestJson("/api/simulation/state"),
 
+  getScenarios: (): Promise<{ scenarios: string[] }> => requestJson("/api/scenarios"),
+
+  loadScenario: (scenarioName: string): Promise<SimulationState> =>
+    requestJson("/api/simulation/scenario", {
+      method: "POST",
+      body: JSON.stringify({ scenario_name: scenarioName }),
+    }),
+
   start: (speedHz?: number): Promise<SimulationState> =>
     requestJson("/api/simulation/start", {
       method: "POST",
@@ -100,6 +108,18 @@ export const simulationApi = {
       body: JSON.stringify({ available }),
     }),
 
+  setFleetSpeed: (movementSpeed: number): Promise<SimulationState> =>
+    requestJson("/api/robots/speed", {
+      method: "POST",
+      body: JSON.stringify({ movement_speed: movementSpeed }),
+    }),
+
+  setFleetSize: (targetCount: number): Promise<SimulationState> =>
+    requestJson("/api/robots/fleet-size", {
+      method: "POST",
+      body: JSON.stringify({ target_count: targetCount }),
+    }),
+
   submitOrder: (
     pickup: { x: number; y: number },
     dropOff: { x: number; y: number },
@@ -116,6 +136,15 @@ export const simulationApi = {
       body: JSON.stringify({ count, seed: seed ?? Math.floor(Math.random() * 100000) }),
     }),
 
+  setOrderArrivalRate: (ordersPerStep: number): Promise<SimulationState> =>
+    requestJson("/api/orders/arrival-rate", {
+      method: "POST",
+      body: JSON.stringify({ orders_per_step: ordersPerStep }),
+    }),
+
+  spawnEmergencyOrder: (): Promise<OrderState> =>
+    requestJson("/api/orders/emergency", { method: "POST" }),
+
   placeObstacle: (x: number, y: number): Promise<{ placed: boolean }> =>
     requestJson("/api/obstacles", {
       method: "POST",
@@ -126,6 +155,36 @@ export const simulationApi = {
     requestJson(`/api/obstacles?x=${x}&y=${y}`, {
       method: "DELETE",
     }),
+
+  spawnRandomObstacles: (count = 3, seed?: number): Promise<{ placed: number }> =>
+    requestJson("/api/obstacles/random", {
+      method: "POST",
+      body: JSON.stringify({ count, seed: seed ?? Math.floor(Math.random() * 100000) }),
+    }),
+
+  clearObstacles: (): Promise<{ removed: number }> =>
+    requestJson("/api/obstacles/all", { method: "DELETE" }),
+
+  disableAisle: (rowY: number): Promise<{ row_y: number; obstacles_placed: number }> =>
+    requestJson("/api/aisles/disable", {
+      method: "POST",
+      body: JSON.stringify({ row_y: rowY }),
+    }),
+
+  enableAisle: (rowY: number): Promise<{ row_y: number; obstacles_removed: number }> =>
+    requestJson("/api/aisles/enable", {
+      method: "POST",
+      body: JSON.stringify({ row_y: rowY }),
+    }),
+
+  blockChargingStation: (): Promise<{ blocked: boolean; position: { x: number; y: number } }> =>
+    requestJson("/api/charging/block", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  unblockChargingStations: (): Promise<{ unblocked: number }> =>
+    requestJson("/api/charging/unblock", { method: "POST" }),
 
   wsUrl: resolveWsUrl,
 };

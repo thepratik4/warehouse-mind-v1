@@ -171,6 +171,12 @@ PathResult SpaceTimeAStar::findPath(
                     continue;
                 }
                 stepCost = options.costConfig.costFor(*cellOpt);
+                if (options.congestionPenalties != nullptr && options.congestionWeight > 0.0) {
+                    const auto cIt = options.congestionPenalties->find(nextPos);
+                    if (cIt != options.congestionPenalties->end() && cIt->second > 0.0) {
+                        stepCost += cIt->second * options.congestionWeight;
+                    }
+                }
             }
             if (!std::isfinite(stepCost) || stepCost <= 0.0) {
                 continue;

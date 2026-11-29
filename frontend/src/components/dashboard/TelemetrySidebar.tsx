@@ -6,16 +6,42 @@ import { RobotInspector } from "./RobotInspector";
 
 interface TelemetrySidebarProps {
   state: SimulationState | null;
+  scenarios: string[];
   selectedRobotId: number | null;
+  isBusy: boolean;
   onSelectRobot: (robotId: number | null) => void;
   onToggleRobotAvailability: (robotId: number, available: boolean) => void;
+  onLoadScenario: (name: string) => void;
+  onSpawnObstacles: (count: number) => void;
+  onClearObstacles: () => void;
+  onDisableAisle: (rowY: number) => void;
+  onEnableAisle: (rowY: number) => void;
+  onSetFleetSpeed: (speed: number) => void;
+  onSetFleetSize: (count: number) => void;
+  onSetArrivalRate: (rate: number) => void;
+  onBlockCharger: () => void;
+  onUnblockChargers: () => void;
+  onSpawnEmergencyOrder: () => void;
 }
 
 export function TelemetrySidebar({
   state,
+  scenarios,
   selectedRobotId,
+  isBusy,
   onSelectRobot,
   onToggleRobotAvailability,
+  onLoadScenario,
+  onSpawnObstacles,
+  onClearObstacles,
+  onDisableAisle,
+  onEnableAisle,
+  onSetFleetSpeed,
+  onSetFleetSize,
+  onSetArrivalRate,
+  onBlockCharger,
+  onUnblockChargers,
+  onSpawnEmergencyOrder,
 }: TelemetrySidebarProps) {
   const selectedRobot = useMemo(() => {
     if (!state || selectedRobotId === null) return null;
@@ -57,10 +83,22 @@ export function TelemetrySidebar({
             onClearSelection={() => onSelectRobot(null)}
           />
           <OrdersAndFleetPanel
-            robots={state.robots}
-            orders={state.orders}
+            state={state}
+            scenarios={scenarios}
             selectedRobotId={selectedRobotId}
+            isBusy={isBusy}
             onSelectRobot={(id) => onSelectRobot(id)}
+            onLoadScenario={onLoadScenario}
+            onSpawnObstacles={onSpawnObstacles}
+            onClearObstacles={onClearObstacles}
+            onDisableAisle={onDisableAisle}
+            onEnableAisle={onEnableAisle}
+            onSetFleetSpeed={onSetFleetSpeed}
+            onSetFleetSize={onSetFleetSize}
+            onSetArrivalRate={onSetArrivalRate}
+            onBlockCharger={onBlockCharger}
+            onUnblockChargers={onUnblockChargers}
+            onSpawnEmergencyOrder={onSpawnEmergencyOrder}
           />
         </>
       )}

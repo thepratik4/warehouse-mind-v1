@@ -16,7 +16,6 @@ function findNextSpawnCell(state: SimulationState): GridPosition | null {
   const { rows, width, height } = state.warehouse;
   const traversable = new Set([".", "P", "D", "C"]);
 
-  // Prefer open floor cells away from corners/stations first, then any traversable cell
   for (let y = 1; y < height - 1; y += 1) {
     const row = rows[y] ?? "";
     for (let x = 1; x < width - 1; x += 1) {
@@ -38,6 +37,12 @@ function findNextSpawnCell(state: SimulationState): GridPosition | null {
 
 export function useSimulation() {
   const [state, setState] = useState<SimulationState | null>(null);
+  const [scenarios, setScenarios] = useState<string[]>([
+    "standard_30x30",
+    "high_density_20",
+    "bottleneck_crossroads",
+    "charging_stress",
+  ]);
   const [selectedRobotId, setSelectedRobotId] = useState<number | null>(null);
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>("connecting");
@@ -73,6 +78,14 @@ export function useSimulation() {
     let reconnectTimer: number | null = null;
 
     void refreshState();
+    void simulationApi
+      .getScenarios()
+      .then((res) => {
+        if (active && res.scenarios.length > 0) {
+          setScenarios(res.scenarios);
+        }
+      })
+      .catch(() => {});
 
     const connect = () => {
       if (!active) return;
@@ -192,6 +205,16 @@ export function useSimulation() {
     [refreshState, runAction]
   );
 
+  const loadScenario = useCallback(
+    (name: string) =>
+      runAction(async () => {
+        const next = await simulationApi.loadScenario(name);
+        setSelectedRobotId(null);
+        applyState(next);
+      }),
+    [applyState, runAction]
+  );
+
   const spawnRobot = useCallback(
     (coords?: GridPosition) =>
       runAction(async () => {
@@ -200,7 +223,12 @@ export function useSimulation() {
         if (!target) {
           throw new Error("No unoccupied traversable floor cell available for spawning.");
         }
-        const created = await simulationApi.spawnRobot(target.x, target.y, 1.0, 100.0);
+        const created = await simulationApi.spawnRobot(
+          target.x,
+          target.y,
+          current.robot_speed_multiplier || 1.0,
+          100.0
+        );
         await refreshState();
         setSelectedRobotId(created.id);
       }),
@@ -220,6 +248,15 @@ export function useSimulation() {
     (pickup: GridPosition, dropOff: GridPosition, priority: TaskUrgency = "Normal") =>
       runAction(async () => {
         await simulationApi.submitOrder(pickup, dropOff, priority);
+        await refreshState();
+      }),
+    [refreshState, runAction]
+  );
+
+  const spawnEmergencyOrder = useCallback(
+    () =>
+      runAction(async () => {
+        await simulationApi.spawnEmergencyOrder();
         await refreshState();
       }),
     [refreshState, runAction]
@@ -247,8 +284,90 @@ export function useSimulation() {
     [refreshState, runAction]
   );
 
+  const spawnRandomObstacles = useCallback(
+    (count = 3) =>
+      runAction(async () => {
+        await simulationApi.spawnRandomObstacles(count);
+        await refreshState();
+      }),
+    [refreshState, runAction]
+  );
+
+  const clearObstacles = useCallback(
+    () =>
+      runAction(async () => {
+        await simulationApi.clearObstacles();
+        await refreshState();
+      }),
+    [refreshState, runAction]
+  );
+
+  const disableAisle = useCallback(
+    (rowY: number) =>
+      runAction(async () => {
+        await simulationApi.disableAisle(rowY);
+        await refreshState();
+      }),
+    [refreshState, runAction]
+  );
+
+  const enableAisle = useCallback(
+    (rowY: number) =>
+      runAction(async () => {
+        await simulationApi.enableAisle(rowY);
+        await refreshState();
+      }),
+    [refreshState, runAction]
+  );
+
+  const setFleetSpeed = useCallback(
+    (movementSpeed: number) =>
+      runAction(async () => {
+        const next = await simulationApi.setFleetSpeed(movementSpeed);
+        applyState(next);
+      }),
+    [applyState, runAction]
+  );
+
+  const setFleetSize = useCallback(
+    (targetCount: number) =>
+      runAction(async () => {
+        const next = await simulationApi.setFleetSize(targetCount);
+        applyState(next);
+      }),
+    [applyState, runAction]
+  );
+
+  const setOrderArrivalRate = useCallback(
+    (ordersPerStep: number) =>
+      runAction(async () => {
+        const next = await simulationApi.setOrderArrivalRate(ordersPerStep);
+        applyState(next);
+      }),
+    [applyState, runAction]
+  );
+
+  const blockChargingStation = useCallback(
+    () =>
+      runAction(async () => {
+        await simulationApi.blockChargingStation();
+        await refreshState();
+      }),
+    [refreshState, runAction]
+  );
+
+  const unblockChargingStations = useCallback(
+    () =>
+      runAction(async () => {
+        await simulationApi.unblockChargingStations();
+        await refreshState();
+      }),
+    [refreshState, runAction]
+  );
+
   return {
     state,
+    scenarios,
     selectedRobotId,
     setSelectedRobotId,
     connectionStatus,
@@ -263,11 +382,22 @@ export function useSimulation() {
       step,
       reset,
       setSpeed,
+      loadScenario,
       spawnRobot,
       generateOrders,
       submitOrder,
+      spawnEmergencyOrder,
       toggleRobotAvailability,
       toggleObstacle,
+      spawnRandomObstacles,
+      clearObstacles,
+      disableAisle,
+      enableAisle,
+      setFleetSpeed,
+      setFleetSize,
+      setOrderArrivalRate,
+      blockChargingStation,
+      unblockChargingStations,
       refreshState,
     },
   };

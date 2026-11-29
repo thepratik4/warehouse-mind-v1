@@ -73,6 +73,13 @@ std::optional<core::RobotId> SimulationEngine::spawnRobot(
     robotIndexById_[id] = index;
     ++nextRobotId_;
 
+    recordEvent(
+        core::SimulationEventType::RobotSpawned,
+        "Spawned robot #" + std::to_string(id.value),
+        id,
+        std::nullopt,
+        position);
+
     return id;
 }
 
@@ -120,6 +127,50 @@ bool SimulationEngine::incrementRobotCompletedOrders(core::RobotId robotId) noex
     return true;
 }
 
+bool SimulationEngine::setRobotSpeed(core::RobotId robotId, double cellsPerSecond) {
+    agents::Robot* robot = findRobotMutable(robotId);
+    if (robot == nullptr) {
+        return false;
+    }
+    robot->setMovementSpeed(cellsPerSecond);
+    return true;
+}
+
+void SimulationEngine::setAllRobotsSpeed(double cellsPerSecond) {
+    if (!std::isfinite(cellsPerSecond) || cellsPerSecond <= 0.0) {
+        throw std::invalid_argument("Robot movementSpeed must be finite and strictly positive.");
+    }
+    for (auto& robotPtr : robots_) {
+        if (robotPtr) {
+            robotPtr->setMovementSpeed(cellsPerSecond);
+        }
+    }
+}
+
+bool SimulationEngine::removeIdleRobot(core::RobotId robotId) {
+    const auto it = robotIndexById_.find(robotId);
+    if (it == robotIndexById_.end()) {
+        return false;
+    }
+    const std::size_t idx = it->second;
+    const auto& robot = *robots_[idx];
+    if (robot.hasActiveTask()) {
+        return false;
+    }
+    warehouse_.vacate(robot.position(), robotId);
+    reservationTable_.clearRobotReservations(robotId);
+    yieldResumeDestination_.erase(robotId);
+
+    const std::size_t lastIdx = robots_.size() - 1;
+    if (idx != lastIdx) {
+        robots_[idx] = std::move(robots_[lastIdx]);
+        robotIndexById_[robots_[idx]->id()] = idx;
+    }
+    robots_.pop_back();
+    robotIndexById_.erase(robotId);
+    return true;
+}
+
 std::vector<core::RobotId> SimulationEngine::robotIds() const {
     std::vector<core::RobotId> ids;
     ids.reserve(robots_.size());
@@ -151,6 +202,10 @@ bool SimulationEngine::planCoordinatedRoute(
     stOptions.waitStepCost = 1.0;
     stOptions.maxTimeHorizon = defaultSpaceTimeHorizon();
     stOptions.holdAtGoal = true;
+    if (config_.enableCongestionAwareRouting && !cellTraffic_.empty()) {
+        stOptions.congestionPenalties = &cellTraffic_;
+        stOptions.congestionWeight = config_.congestionPenaltyWeight;
+    }
 
     const navigation::PathResult result = spaceTimePathfinder_.findPath(
         warehouse_,
@@ -376,12 +431,129 @@ std::vector<DispatchResult> SimulationEngine::dispatchTasks(
     return results;
 }
 
-bool SimulationEngine::placeTemporaryObstacle(const core::GridPosition& pos) noexcept {
-    return warehouse_.placeTemporaryObstacle(pos);
+bool SimulationEngine::placeTemporaryObstacle(const core::GridPosition& pos) {
+    if (!warehouse_.placeTemporaryObstacle(pos)) {
+        return false;
+    }
+    recordEvent(
+        core::SimulationEventType::ObstaclePlaced,
+        "Placed temporary obstacle at (" + std::to_string(pos.x) + ", " + std::to_string(pos.y) + ")",
+        std::nullopt,
+        std::nullopt,
+        pos);
+    return true;
 }
 
-bool SimulationEngine::removeTemporaryObstacle(const core::GridPosition& pos) noexcept {
-    return warehouse_.removeTemporaryObstacle(pos);
+bool SimulationEngine::removeTemporaryObstacle(const core::GridPosition& pos) {
+    if (!warehouse_.removeTemporaryObstacle(pos)) {
+        return false;
+    }
+    recordEvent(
+        core::SimulationEventType::ObstacleRemoved,
+        "Removed temporary obstacle at (" + std::to_string(pos.x) + ", " + std::to_string(pos.y) + ")",
+        std::nullopt,
+        std::nullopt,
+        pos);
+    return true;
+}
+
+std::size_t SimulationEngine::clearTemporaryObstacles() {
+    const std::size_t removed = warehouse_.clearTemporaryObstacles();
+    if (removed > 0) {
+        recordEvent(
+            core::SimulationEventType::ObstacleRemoved,
+            "Cleared " + std::to_string(removed) + " temporary obstacle(s)");
+    }
+    return removed;
+}
+
+void SimulationEngine::recordEvent(
+    core::SimulationEventType type,
+    std::string message,
+    std::optional<core::RobotId> robotId,
+    std::optional<std::uint32_t> orderId,
+    std::optional<core::GridPosition> position) {
+    eventLog_.record(timestep_, type, std::move(message), robotId, orderId, position);
+}
+
+std::vector<std::pair<core::GridPosition, double>> SimulationEngine::congestedCells() const {
+    std::vector<std::pair<core::GridPosition, double>> cells;
+    for (const auto& [pos, traffic] : cellTraffic_) {
+        if (traffic >= config_.congestionAlertThreshold) {
+            cells.emplace_back(pos, traffic);
+        }
+    }
+    std::sort(
+        cells.begin(),
+        cells.end(),
+        [](const auto& a, const auto& b) noexcept {
+            if (a.second != b.second) {
+                return a.second > b.second;
+            }
+            return a.first < b.first;
+        });
+    return cells;
+}
+
+bool SimulationEngine::hasUpcomingObstacle(const agents::Robot& robot) const noexcept {
+    if (config_.obstacleLookaheadSteps == 0) {
+        return false;
+    }
+    const auto route = robot.currentRoute();
+    const std::size_t limit = std::min(config_.obstacleLookaheadSteps, route.size());
+    for (std::size_t i = 0; i < limit; ++i) {
+        if (!warehouse_.isTraversable(route[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void SimulationEngine::updateCongestionMetrics() {
+    // Exponential decay of historical traffic density
+    for (auto it = cellTraffic_.begin(); it != cellTraffic_.end();) {
+        it->second *= 0.85;
+        if (it->second < 0.05) {
+            activeCongestedFlags_.erase(it->first);
+            it = cellTraffic_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    for (const auto& robotPtr : robots_) {
+        if (!robotPtr) {
+            continue;
+        }
+        const core::GridPosition pos = robotPtr->position();
+        const double weight =
+            (robotPtr->status() == core::RobotStatus::Waiting ||
+             robotPtr->status() == core::RobotStatus::Blocked)
+                ? 1.75
+                : 0.75;
+        cellTraffic_[pos] += weight;
+    }
+
+    std::size_t activeHotspots = 0;
+    for (const auto& [pos, traffic] : cellTraffic_) {
+        const bool isCongested = traffic >= config_.congestionAlertThreshold;
+        bool& wasCongested = activeCongestedFlags_[pos];
+        if (isCongested) {
+            ++activeHotspots;
+            if (!wasCongested) {
+                ++metrics_.congestionEvents;
+                recordEvent(
+                    core::SimulationEventType::CongestionDetected,
+                    "Congestion hotspot at (" + std::to_string(pos.x) + ", " +
+                        std::to_string(pos.y) + ")",
+                    std::nullopt,
+                    std::nullopt,
+                    pos);
+            }
+        }
+        wasCongested = isCongested;
+    }
+    metrics_.activeCongestedCells = activeHotspots;
 }
 
 void SimulationEngine::addObserver(std::shared_ptr<ISimulationObserver> observer) {
@@ -402,16 +574,51 @@ bool SimulationEngine::tryReplan(
             costConfig.value_or(navigation::MovementCostConfig{});
         if (planCoordinatedRoute(robot, *robot.destination(), resolvedCosts)) {
             ++metrics_.replanEvents;
+            recordEvent(
+                core::SimulationEventType::RouteRecalculated,
+                "Recalculated route for robot #" + std::to_string(robot.id().value),
+                robot.id(),
+                std::nullopt,
+                robot.position());
             return true;
         }
         return false;
+    }
+
+    navigation::PathQueryOptions nonCoordOpts{
+        true,
+        robot.id(),
+        navigation::MovementConnectivity::FourWay,
+        costConfig
+    };
+    if (config_.enableCongestionAwareRouting && !cellTraffic_.empty()) {
+        const auto* trafficPtr = &cellTraffic_;
+        const double weight = config_.congestionPenaltyWeight;
+        const navigation::MovementCostConfig baseCosts =
+            costConfig.value_or(navigation::MovementCostConfig{});
+        nonCoordOpts.customStepCost =
+            [trafficPtr, weight, baseCosts](
+                const world::Warehouse& wh,
+                const core::GridPosition&,
+                const core::GridPosition& to) -> std::optional<double> {
+            const auto cellOpt = wh.getCell(to);
+            if (!cellOpt.has_value()) {
+                return std::nullopt;
+            }
+            double cost = baseCosts.costFor(*cellOpt);
+            const auto tIt = trafficPtr->find(to);
+            if (tIt != trafficPtr->end() && tIt->second > 0.0) {
+                cost += tIt->second * weight;
+            }
+            return cost;
+        };
     }
 
     const navigation::PathResult replanned = pathfinder_->findPath(
         warehouse_,
         robot.position(),
         *robot.destination(),
-        navigation::PathQueryOptions{true, robot.id(), navigation::MovementConnectivity::FourWay, costConfig});
+        nonCoordOpts);
 
     if (!replanned.succeeded()) {
         return false;
@@ -573,6 +780,9 @@ void SimulationEngine::detectAndRecoverDeadlocks() {
     }
 
     ++metrics_.deadlocksDetected;
+    recordEvent(
+        core::SimulationEventType::DeadlockDetected,
+        "Deadlock detected among " + std::to_string(deadlockGroup.size()) + " robots");
 
     // Sort involved robots deterministically by descending priority
     std::vector<agents::Robot*> involved;
@@ -681,6 +891,10 @@ void SimulationEngine::detectAndRecoverDeadlocks() {
 
     if (recovered) {
         ++metrics_.deadlocksResolved;
+        recordEvent(
+            core::SimulationEventType::DeadlockResolved,
+            "Resolved deadlock by yielding robot #" + std::to_string(activeYielder->id().value),
+            activeYielder->id());
     }
 }
 
@@ -872,8 +1086,15 @@ StepSummary SimulationEngine::step() {
                     continue;
                 }
 
-                if (!warehouse_.isTraversable(*nextOpt)) {
-                    // Dynamic obstacle invalidated route
+                if (!warehouse_.isTraversable(*nextOpt) || hasUpcomingObstacle(robot)) {
+                    // Dynamic obstacle detected ahead along planned route
+                    ++metrics_.obstacleDetections;
+                    recordEvent(
+                        core::SimulationEventType::ObstacleDetected,
+                        "Robot #" + std::to_string(robot.id().value) + " detected obstacle ahead",
+                        robot.id(),
+                        std::nullopt,
+                        *nextOpt);
                     if (config_.enableAutoReplan && tryReplan(robot)) {
                         const auto replannedNext = robot.peekNextWaypoint();
                         if (replannedNext.has_value()) {
@@ -914,9 +1135,43 @@ StepSummary SimulationEngine::step() {
                 bool holdRobot = false;
                 const core::GridPosition wanted = targetPositions[idx];
 
-                // 1. Vertex conflict with higher-priority claim or stationary robot
+                // 1. Vertex conflict / intersection right-of-way arbitration
                 if (claimedTargets.find(wanted) != claimedTargets.end()) {
                     holdRobot = true;
+                    if (config_.enableIntersectionPriority && warehouse_.isIntersection(wanted)) {
+                        ++metrics_.intersectionArbitrations;
+                        recordEvent(
+                            core::SimulationEventType::IntersectionArbitrated,
+                            "Robot #" + std::to_string(robots_[idx]->id().value) +
+                                " yielded at intersection (" + std::to_string(wanted.x) + ", " +
+                                std::to_string(wanted.y) + ")",
+                            robots_[idx]->id(),
+                            std::nullopt,
+                            wanted);
+                    }
+                } else if (config_.enableIntersectionPriority && warehouse_.isIntersection(wanted)) {
+                    // Yield if a higher-priority waiting/blocked robot already targets this intersection
+                    for (const std::size_t higherIdx : order) {
+                        if (higherIdx == idx) {
+                            break;
+                        }
+                        const auto& higherRobot = *robots_[higherIdx];
+                        if ((higherRobot.status() == core::RobotStatus::Waiting ||
+                             higherRobot.status() == core::RobotStatus::Blocked) &&
+                            higherRobot.peekNextWaypoint() == wanted) {
+                            holdRobot = true;
+                            ++metrics_.intersectionArbitrations;
+                            recordEvent(
+                                core::SimulationEventType::IntersectionArbitrated,
+                                "Robot #" + std::to_string(robots_[idx]->id().value) +
+                                    " yielded intersection to higher-priority robot #" +
+                                    std::to_string(higherRobot.id().value),
+                                robots_[idx]->id(),
+                                std::nullopt,
+                                wanted);
+                            break;
+                        }
+                    }
                 }
 
                 // 2. Head-on edge swap conflict with any other active mover
@@ -1002,8 +1257,9 @@ StepSummary SimulationEngine::step() {
 
         reservationTable_.pruneBefore(timestep_);
 
-        // Measure actual collisions from final robot positions and transitions
+        // Measure actual collisions and cell congestion from final positions and transitions
         measureStepCollisions(prevPositions);
+        updateCongestionMetrics();
 
         // Replan any robots held back by dynamic arbitration
         if (config_.enableAutoReplan) {

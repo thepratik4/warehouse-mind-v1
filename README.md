@@ -32,8 +32,11 @@ cmake --build build
 
 This produces:
 - `build/warehousemind_app` (standalone C++ demo executable)
+- `build/warehousemind_benchmark` (reproducible fleet & scenario benchmark runner)
 - `build/tests/warehousemind_tests` (GoogleTest C++ suite)
 - `build/python/warehousemind_py.*` (compiled C++ Python extension module)
+
+See [docs/ARCHITECTURE_AND_BENCHMARKS.md](docs/ARCHITECTURE_AND_BENCHMARKS.md) for algorithm details, limitations, and measured benchmark results.
 
 ---
 

@@ -214,6 +214,12 @@ void TaskScheduler::handleUnavailableRobots(engine::SimulationEngine& engine) {
             }
             if (order->requeueForReassignment(handoffPos)) {
                 ++ordersReassigned_;
+                engine.recordEvent(
+                    core::SimulationEventType::OrderReassigned,
+                    "Reassigned order #" + std::to_string(order->id().value) +
+                        " from unavailable robot #" + std::to_string(robotId.value),
+                    robotId,
+                    order->id().value);
             }
         }
         engine.cancelRobotTask(robotId);
@@ -265,8 +271,36 @@ void TaskScheduler::updateChargingRobots(engine::SimulationEngine& engine) {
             continue;
         }
 
+        // If the targeted charging station became blocked, reroute to an alternative station
+        if (!engine.warehouse().isTraversable(targetStation)) {
+            engine.recordEvent(
+                core::SimulationEventType::ChargingStationBlocked,
+                "Charging station at (" + std::to_string(targetStation.x) + ", " +
+                    std::to_string(targetStation.y) + ") blocked for robot #" +
+                    std::to_string(robotId.value),
+                robotId,
+                std::nullopt,
+                targetStation);
+            engine.cancelRobotTask(robotId);
+            it = chargingTargetByRobot_.erase(it);
+            const auto altStation = selectChargingStation(engine, robotId);
+            if (altStation.has_value()) {
+                chargingTargetByRobot_[robotId] = *altStation;
+                engine.dispatchTasks({
+                    engine::TaskAssignment{robotId, *altStation, core::TaskUrgency::High}
+                });
+            }
+            continue;
+        }
+
         if (robot->position() == targetStation &&
             robot->batteryPercentage() >= config_.chargeTargetPercent) {
+            engine.recordEvent(
+                core::SimulationEventType::ChargingCompleted,
+                "Robot #" + std::to_string(robotId.value) + " finished charging",
+                robotId,
+                std::nullopt,
+                targetStation);
             it = chargingTargetByRobot_.erase(it);
             continue;
         }
@@ -317,6 +351,13 @@ void TaskScheduler::dispatchChargingForLowBatteryRobots(
             });
         }
         ++chargingDispatches_;
+        engine.recordEvent(
+            core::SimulationEventType::ChargingStarted,
+            "Dispatched robot #" + std::to_string(robotId.value) + " to charger (" +
+                std::to_string(stationOpt->x) + ", " + std::to_string(stationOpt->y) + ")",
+            robotId,
+            std::nullopt,
+            *stationOpt);
     }
 }
 
@@ -405,6 +446,13 @@ void TaskScheduler::assignQueuedOrders(
         if (!dispatchRes.empty() && dispatchRes[0].succeeded()) {
             order->assignTo(*bestRobot, engine.currentTimestep());
             activeOrderByRobot_[*bestRobot] = order->id();
+            engine.recordEvent(
+                core::SimulationEventType::OrderAssigned,
+                "Assigned order #" + std::to_string(order->id().value) +
+                    " to robot #" + std::to_string(bestRobot->value),
+                *bestRobot,
+                order->id().value,
+                order->pickupLocation());
         }
     }
 }
@@ -427,6 +475,13 @@ void TaskScheduler::processOrderArrivals(engine::SimulationEngine& engine) {
             !robot->hasNextWaypoint() &&
             robot->status() == core::RobotStatus::Idle) {
             order.startPicking(currentT);
+            engine.recordEvent(
+                core::SimulationEventType::OrderPickedUp,
+                "Robot #" + std::to_string(robotId.value) + " picking order #" +
+                    std::to_string(order.id().value),
+                robotId,
+                order.id().value,
+                robot->position());
         } else if (order.status() == OrderStatus::Delivering &&
                    robot->position() == order.dropOffLocation() &&
                    !robot->hasNextWaypoint() &&
@@ -434,6 +489,13 @@ void TaskScheduler::processOrderArrivals(engine::SimulationEngine& engine) {
             order.markCompleted(currentT);
             engine.incrementRobotCompletedOrders(robotId);
             activeOrderByRobot_.erase(robotId);
+            engine.recordEvent(
+                core::SimulationEventType::OrderCompleted,
+                "Completed order #" + std::to_string(order.id().value) + " by robot #" +
+                    std::to_string(robotId.value),
+                robotId,
+                order.id().value,
+                robot->position());
         }
     }
 }

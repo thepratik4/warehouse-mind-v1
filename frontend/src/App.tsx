@@ -7,6 +7,7 @@ import { useSimulation } from "./hooks/useSimulation";
 export function App() {
   const {
     state,
+    scenarios,
     selectedRobotId,
     setSelectedRobotId,
     connectionStatus,
@@ -114,11 +115,24 @@ export function App() {
 
         <TelemetrySidebar
           state={state}
+          scenarios={scenarios}
           selectedRobotId={selectedRobotId}
+          isBusy={isBusy}
           onSelectRobot={setSelectedRobotId}
           onToggleRobotAvailability={(id, avail) =>
             void actions.toggleRobotAvailability(id, avail)
           }
+          onLoadScenario={(name) => void actions.loadScenario(name)}
+          onSpawnObstacles={(cnt) => void actions.spawnRandomObstacles(cnt)}
+          onClearObstacles={() => void actions.clearObstacles()}
+          onDisableAisle={(row) => void actions.disableAisle(row)}
+          onEnableAisle={(row) => void actions.enableAisle(row)}
+          onSetFleetSpeed={(spd) => void actions.setFleetSpeed(spd)}
+          onSetFleetSize={(cnt) => void actions.setFleetSize(cnt)}
+          onSetArrivalRate={(rate) => void actions.setOrderArrivalRate(rate)}
+          onBlockCharger={() => void actions.blockChargingStation()}
+          onUnblockChargers={() => void actions.unblockChargingStations()}
+          onSpawnEmergencyOrder={() => void actions.spawnEmergencyOrder()}
         />
       </main>
     </div>
