@@ -72,6 +72,15 @@ public:
         std::optional<core::RobotId> ignoringRobot = std::nullopt) const noexcept;
 
     /**
+     * @brief Returns true if another robot holds an indefinite stationary hold at pos
+     *        starting at or before upToTimestep.
+     */
+    [[nodiscard]] bool hasStationaryHold(
+        const core::GridPosition& pos,
+        std::uint64_t upToTimestep,
+        std::optional<core::RobotId> ignoringRobot = std::nullopt) const noexcept;
+
+    /**
      * @brief Reserves a single cell at a specific timestep.
      */
     bool reserveVertex(

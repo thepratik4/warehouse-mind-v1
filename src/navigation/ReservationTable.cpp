@@ -86,6 +86,19 @@ bool ReservationTable::isAvailableFrom(
     return true;
 }
 
+bool ReservationTable::hasStationaryHold(
+    const core::GridPosition& pos,
+    std::uint64_t upToTimestep,
+    std::optional<core::RobotId> ignoringRobot) const noexcept {
+    const auto holdIt = stationaryHolds_.find(pos);
+    if (holdIt == stationaryHolds_.end()) {
+        return false;
+    }
+    const bool sameRobot =
+        ignoringRobot.has_value() && holdIt->second.robotId == *ignoringRobot;
+    return !sameRobot && holdIt->second.fromTimestep <= upToTimestep;
+}
+
 bool ReservationTable::reserveVertex(
     core::RobotId robotId,
     const core::GridPosition& pos,

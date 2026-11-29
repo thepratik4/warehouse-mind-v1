@@ -99,6 +99,13 @@ PathResult SpaceTimeAStar::findPath(
     const double minUnitCost = std::min(options.costConfig.minTraversableCost(), options.waitStepCost);
     const std::uint64_t maxRelTime = static_cast<std::uint64_t>(options.maxTimeHorizon);
 
+    // O(1) prune: if another robot holds goal indefinitely within the horizon,
+    // holding at goal is impossible without clearing/yielding that hold first.
+    if (options.holdAtGoal &&
+        reservations.hasStationaryHold(goal, options.startTimestep + maxRelTime, ignoreId)) {
+        return PathResult{PathStatus::NoPathFound, {}, 0.0};
+    }
+
     std::vector<PoolEntry> pool;
     pool.reserve(512);
     std::unordered_map<std::uint64_t, std::size_t> stateToPoolIndex;

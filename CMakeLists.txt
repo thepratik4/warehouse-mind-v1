@@ -26,6 +26,8 @@ add_library(warehousemind_core STATIC
     src/navigation/ReservationTable.cpp
     src/navigation/SpaceTimeAStar.cpp
     src/agents/Robot.cpp
+    src/tasks/Order.cpp
+    src/tasks/TaskScheduler.cpp
     src/engine/ConsoleVisualizer.cpp
     src/engine/SimulationEngine.cpp
 )

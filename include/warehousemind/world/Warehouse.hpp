@@ -120,6 +120,11 @@ public:
         std::optional<core::RobotId> ignoringRobot = std::nullopt) const;
 
     /**
+     * @brief Returns all grid coordinates whose effective CellType equals type.
+     */
+    [[nodiscard]] std::vector<core::GridPosition> findCellsOfType(core::CellType type) const;
+
+    /**
      * @brief Renders the current map state (plus optional robot markers) as an ASCII string.
      */
     [[nodiscard]] std::string toAscii(

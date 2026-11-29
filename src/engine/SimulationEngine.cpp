@@ -85,6 +85,52 @@ bool SimulationEngine::setRobotUrgency(core::RobotId robotId, core::TaskUrgency 
     return true;
 }
 
+bool SimulationEngine::setRobotAvailable(core::RobotId robotId, bool available) noexcept {
+    agents::Robot* robot = findRobotMutable(robotId);
+    if (robot == nullptr) {
+        return false;
+    }
+    robot->setAvailable(available);
+    if (!available) {
+        cancelRobotTask(robotId);
+    }
+    return true;
+}
+
+bool SimulationEngine::cancelRobotTask(core::RobotId robotId) noexcept {
+    agents::Robot* robot = findRobotMutable(robotId);
+    if (robot == nullptr) {
+        return false;
+    }
+    robot->clearTask();
+    yieldResumeDestination_.erase(robotId);
+    if (config_.enableSpaceTimeCoordination) {
+        reservationTable_.clearRobotReservationsFrom(robotId, timestep_);
+        reservationTable_.setStationaryHold(robotId, robot->position(), timestep_);
+    }
+    return true;
+}
+
+bool SimulationEngine::incrementRobotCompletedOrders(core::RobotId robotId) noexcept {
+    agents::Robot* robot = findRobotMutable(robotId);
+    if (robot == nullptr) {
+        return false;
+    }
+    robot->incrementCompletedOrders();
+    return true;
+}
+
+std::vector<core::RobotId> SimulationEngine::robotIds() const {
+    std::vector<core::RobotId> ids;
+    ids.reserve(robots_.size());
+    for (const auto& r : robots_) {
+        if (r) {
+            ids.push_back(r->id());
+        }
+    }
+    return ids;
+}
+
 std::size_t SimulationEngine::defaultSpaceTimeHorizon() const noexcept {
     const std::size_t span =
         static_cast<std::size_t>(warehouse_.width() + warehouse_.height()) * 4;
@@ -597,7 +643,20 @@ void SimulationEngine::detectAndRecoverDeadlocks() {
             yieldResumeDestination_[activeYielder->id()] = *activeYielder->destination();
         } else if (!activeYielder->destination().has_value() &&
                    yieldResumeDestination_.find(activeYielder->id()) == yieldResumeDestination_.end()) {
-            yieldResumeDestination_[activeYielder->id()] = activeYielder->position();
+            // Only return an idle yielder to its previous spot if no involved robot
+            // actually has that exact cell as its final destination.
+            const core::GridPosition idlePos = activeYielder->position();
+            const bool claimedAsGoal = std::any_of(
+                involved.begin(),
+                involved.end(),
+                [activeYielder, &idlePos](const agents::Robot* r) noexcept {
+                    return r != activeYielder &&
+                           r->destination().has_value() &&
+                           *r->destination() == idlePos;
+                });
+            if (!claimedAsGoal) {
+                yieldResumeDestination_[activeYielder->id()] = idlePos;
+            }
         }
 
         if (planCoordinatedRoute(*activeYielder, *yieldCellOpt, navigation::MovementCostConfig{})) {
@@ -668,10 +727,21 @@ StepSummary SimulationEngine::step() {
             auto* robot = findRobotMutable(robotId);
             if (robot != nullptr && robot->position() == targetDest) {
                 yieldResumeDestination_.erase(robotId);
-            } else if (robot != nullptr &&
-                       planCoordinatedRoute(*robot, targetDest, navigation::MovementCostConfig{})) {
-                yieldResumeDestination_.erase(robotId);
-                ++metrics_.replanEvents;
+            } else if (robot != nullptr) {
+                if (planCoordinatedRoute(*robot, targetDest, navigation::MovementCostConfig{})) {
+                    yieldResumeDestination_.erase(robotId);
+                    ++metrics_.replanEvents;
+                } else {
+                    const navigation::PathResult spatial = pathfinder_->findPath(
+                        warehouse_,
+                        robot->position(),
+                        targetDest,
+                        navigation::PathQueryOptions{false, robotId});
+                    if (spatial.succeeded()) {
+                        robot->markBlockedWithDestination(targetDest);
+                        yieldResumeDestination_.erase(robotId);
+                    }
+                }
             }
         }
     }

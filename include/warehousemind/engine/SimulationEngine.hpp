@@ -108,6 +108,26 @@ public:
     bool setRobotUrgency(core::RobotId robotId, core::TaskUrgency urgency) noexcept;
 
     /**
+     * @brief Marks whether an existing robot is available for task scheduling.
+     */
+    bool setRobotAvailable(core::RobotId robotId, bool available) noexcept;
+
+    /**
+     * @brief Clears an existing robot's active route/destination while keeping it available.
+     */
+    bool cancelRobotTask(core::RobotId robotId) noexcept;
+
+    /**
+     * @brief Increments the completed order workload counter for an existing robot.
+     */
+    bool incrementRobotCompletedOrders(core::RobotId robotId) noexcept;
+
+    /**
+     * @brief Returns all registered robot IDs in deterministic spawn order.
+     */
+    [[nodiscard]] std::vector<core::RobotId> robotIds() const;
+
+    /**
      * @brief Plans a collision-free route and dispatches an existing robot to destination.
      */
     [[nodiscard]] DispatchResult assignDestination(

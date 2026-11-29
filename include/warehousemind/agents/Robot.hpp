@@ -53,6 +53,8 @@ public:
     [[nodiscard]] std::uint64_t waitingSteps() const noexcept { return waitingSteps_; }
     [[nodiscard]] std::uint64_t totalWaitingSteps() const noexcept { return totalWaitingSteps_; }
     [[nodiscard]] std::size_t totalCellsTraveled() const noexcept { return totalCellsTraveled_; }
+    [[nodiscard]] std::size_t completedOrdersCount() const noexcept { return completedOrdersCount_; }
+    [[nodiscard]] bool isAvailable() const noexcept { return available_; }
 
     /**
      * @brief Computes a deterministic priority score combining task urgency,
@@ -141,6 +143,16 @@ public:
     void setTaskUrgency(core::TaskUrgency urgency) noexcept { taskUrgency_ = urgency; }
 
     /**
+     * @brief Marks whether the robot is available to accept scheduled orders.
+     */
+    void setAvailable(bool available) noexcept { available_ = available; }
+
+    /**
+     * @brief Increments the robot's completed order workload counter.
+     */
+    void incrementCompletedOrders() noexcept { ++completedOrdersCount_; }
+
+    /**
      * @brief Marks the robot as Charging when parked on a charging station.
      */
     void startCharging() noexcept;
@@ -188,8 +200,10 @@ private:
     double movementSpeed_{1.0};
     double moveProgress_{0.0};
     std::size_t totalCellsTraveled_{0};
+    std::size_t completedOrdersCount_{0};
     std::uint64_t waitingSteps_{0};
     std::uint64_t totalWaitingSteps_{0};
+    bool available_{true};
     core::TaskUrgency taskUrgency_{core::TaskUrgency::Normal};
     core::RobotStatus status_{core::RobotStatus::Idle};
 };

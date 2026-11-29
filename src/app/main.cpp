@@ -2,6 +2,8 @@
 #include "warehousemind/engine/ConsoleVisualizer.hpp"
 #include "warehousemind/engine/SimulationEngine.hpp"
 #include "warehousemind/navigation/AStarPathfinder.hpp"
+#include "warehousemind/tasks/Order.hpp"
+#include "warehousemind/tasks/TaskScheduler.hpp"
 #include "warehousemind/world/Warehouse.hpp"
 #include "warehousemind/world/WarehouseConfig.hpp"
 
@@ -189,6 +191,60 @@ int main(int argc, char* argv[]) {
     runMultiAgentFleetSimulation(*configOpt, 5);
     runMultiAgentFleetSimulation(*configOpt, 10);
     runMultiAgentFleetSimulation(*configOpt, 20);
+
+    std::cout << "\n=== Autonomous Task Allocation & Continuous Order Stream (30x30) ===\n";
+    {
+        world::Warehouse schedWarehouse(*configOpt);
+        const auto pickups = schedWarehouse.findCellsOfType(core::CellType::PickupStation);
+        const auto dropOffs = schedWarehouse.findCellsOfType(core::CellType::DropOffStation);
+
+        engine::SimulationEngine schedEngine(
+            std::move(schedWarehouse),
+            std::make_unique<navigation::AStarPathfinder>(),
+            simConfig);
+
+        const std::vector<core::GridPosition> fleetStarts{
+            {3, 3}, {12, 3}, {22, 3}, {6, 16}, {18, 21}, {25, 26}
+        };
+        for (const auto& start : fleetStarts) {
+            if (!schedEngine.spawnRobot(start, 1.0, 100.0).has_value()) {
+                std::cerr << "Failed to spawn scheduler robot.\n";
+                return 1;
+            }
+        }
+
+        tasks::TaskScheduler scheduler;
+        constexpr std::size_t kStreamOrders = 10;
+        std::size_t submitted = 0;
+
+        for (std::size_t tick = 0; tick < 250; ++tick) {
+            if (submitted < kStreamOrders && (tick % 5 == 0)) {
+                const auto pickup = pickups[(submitted * 3) % pickups.size()];
+                const auto dropOff = dropOffs[(submitted * 2) % dropOffs.size()];
+                const auto priority = static_cast<core::TaskUrgency>(submitted % 4);
+                static_cast<void>(scheduler.submitOrder(
+                    pickup, dropOff, priority, schedEngine.currentTimestep()));
+                ++submitted;
+            }
+            scheduler.step(schedEngine);
+            if (submitted == kStreamOrders &&
+                scheduler.statistics(schedEngine).ordersCompleted == kStreamOrders) {
+                break;
+            }
+        }
+
+        const auto stats = scheduler.statistics(schedEngine);
+        std::cout << std::fixed << std::setprecision(2)
+                  << "  orders_created=" << stats.ordersCreated
+                  << " | orders_completed=" << stats.ordersCompleted
+                  << " | unassigned_orders=" << stats.unassignedOrders
+                  << " | avg_completion_time=" << stats.averageCompletionTime << "s\n"
+                  << "  robot_utilization=" << (stats.robotUtilization * 100.0) << "%"
+                  << " | avg_distance_travelled=" << stats.averageDistanceTravelled << " cells"
+                  << " | orders_reassigned=" << stats.ordersReassigned
+                  << " | charging_dispatches=" << stats.chargingDispatches
+                  << " | collisions=" << schedEngine.metrics().totalCollisions() << '\n';
+    }
 
     return 0;
 }

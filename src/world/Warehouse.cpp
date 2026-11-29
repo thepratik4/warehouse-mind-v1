@@ -223,6 +223,19 @@ std::vector<core::GridPosition> Warehouse::getTraversableNeighbors(
     return neighbors;
 }
 
+std::vector<core::GridPosition> Warehouse::findCellsOfType(core::CellType type) const {
+    std::vector<core::GridPosition> matches;
+    for (int y = 0; y < dimensions_.height; ++y) {
+        for (int x = 0; x < dimensions_.width; ++x) {
+            const core::GridPosition pos{x, y};
+            if (getCell(pos) == type) {
+                matches.push_back(pos);
+            }
+        }
+    }
+    return matches;
+}
+
 std::string Warehouse::toAscii(
     const std::vector<std::pair<core::GridPosition, core::RobotId>>& robots) const {
     std::vector<char> canvas(
