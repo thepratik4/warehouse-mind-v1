@@ -3,7 +3,10 @@
 #include "warehousemind/core/Types.hpp"
 #include "warehousemind/world/Warehouse.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -38,11 +41,86 @@ enum class PathStatus : std::uint8_t {
 }
 
 /**
- * @brief Controls how dynamic robot occupancy is considered during path planning.
+ * @brief Neighborhood connectivity mode for grid pathfinding.
+ *
+ * Initial implementation uses FourWay cardinal movement; extendable to
+ * EightWay diagonal movement in future pathfinding strategies.
+ */
+enum class MovementConnectivity : std::uint8_t {
+    FourWay = 0
+};
+
+/**
+ * @brief Configurable per-cell-type movement costs for traversable cells.
+ *
+ * All configured costs must be finite and strictly positive (> 0.0) to
+ * preserve A* heuristic admissibility.
+ */
+struct MovementCostConfig {
+    double emptyCellCost{1.0};
+    double pickupStationCost{1.0};
+    double dropOffStationCost{1.0};
+    double chargingStationCost{1.0};
+
+    [[nodiscard]] constexpr double costFor(core::CellType type) const noexcept {
+        switch (type) {
+            case core::CellType::Empty:
+                return emptyCellCost;
+            case core::CellType::PickupStation:
+                return pickupStationCost;
+            case core::CellType::DropOffStation:
+                return dropOffStationCost;
+            case core::CellType::ChargingStation:
+                return chargingStationCost;
+            case core::CellType::Shelf:
+            case core::CellType::Wall:
+            case core::CellType::TemporaryObstacle:
+                return 0.0;
+        }
+        return 0.0;
+    }
+
+    [[nodiscard]] constexpr double minTraversableCost() const noexcept {
+        return std::min({
+            emptyCellCost,
+            pickupStationCost,
+            dropOffStationCost,
+            chargingStationCost
+        });
+    }
+
+    [[nodiscard]] bool isValid() const noexcept {
+        auto validPositive = [](double v) noexcept {
+            return std::isfinite(v) && v > 0.0;
+        };
+        return validPositive(emptyCellCost) &&
+               validPositive(pickupStationCost) &&
+               validPositive(dropOffStationCost) &&
+               validPositive(chargingStationCost);
+    }
+};
+
+/**
+ * @brief Optional callback for custom per-step movement cost evaluation.
+ *
+ * Returning a positive finite cost overrides MovementCostConfig for the move
+ * from `from` to `to`. Returning std::nullopt falls back to MovementCostConfig.
+ */
+using StepCostEvaluator = std::function<std::optional<double>(
+    const world::Warehouse& warehouse,
+    const core::GridPosition& from,
+    const core::GridPosition& to)>;
+
+/**
+ * @brief Controls occupancy handling, connectivity, and movement costs during planning.
  */
 struct PathQueryOptions {
     bool respectOccupancy{true};
     std::optional<core::RobotId> ignoringRobot{std::nullopt};
+    MovementConnectivity connectivity{MovementConnectivity::FourWay};
+    std::optional<MovementCostConfig> costConfig{std::nullopt};
+    StepCostEvaluator customStepCost{};
+    std::optional<double> minHeuristicStepCost{std::nullopt};
 };
 
 /**
@@ -50,14 +128,20 @@ struct PathQueryOptions {
  *
  * When status == PathStatus::Found, waypoints holds the ordered sequence of steps
  * from the first move after start up to and including goal. If start == goal,
- * waypoints is empty.
+ * waypoints is empty and totalCost is 0.0. When no valid path exists, status
+ * indicates the failure reason and waypoints is empty.
  */
 struct PathResult {
     PathStatus status{PathStatus::NoPathFound};
     std::vector<core::GridPosition> waypoints{};
+    double totalCost{0.0};
 
     [[nodiscard]] bool succeeded() const noexcept {
         return status == PathStatus::Found;
+    }
+
+    [[nodiscard]] bool empty() const noexcept {
+        return waypoints.empty();
     }
 };
 
@@ -69,7 +153,7 @@ public:
     virtual ~IPathfinder() = default;
 
     /**
-     * @brief Computes a valid path from start to goal inside warehouse.
+     * @brief Computes a valid minimum-cost path from start to goal inside warehouse.
      */
     [[nodiscard]] virtual PathResult findPath(
         const world::Warehouse& warehouse,

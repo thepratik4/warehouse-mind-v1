@@ -52,6 +52,7 @@ enum class DispatchStatus : std::uint8_t {
 struct DispatchResult {
     DispatchStatus status{DispatchStatus::RobotNotFound};
     std::size_t routeLength{0};
+    double routeCost{0.0};
 
     [[nodiscard]] bool succeeded() const noexcept {
         return status == DispatchStatus::Accepted;
@@ -93,7 +94,8 @@ public:
      */
     [[nodiscard]] DispatchResult assignDestination(
         core::RobotId robotId,
-        const core::GridPosition& destination);
+        const core::GridPosition& destination,
+        std::optional<navigation::MovementCostConfig> costConfig = std::nullopt);
 
     /**
      * @brief Places a dynamic TemporaryObstacle at pos in the underlying warehouse.

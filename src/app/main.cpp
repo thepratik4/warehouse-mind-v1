@@ -1,4 +1,5 @@
 #include "warehousemind/core/Types.hpp"
+#include "warehousemind/engine/ConsoleVisualizer.hpp"
 #include "warehousemind/engine/ISimulationObserver.hpp"
 #include "warehousemind/engine/SimulationEngine.hpp"
 #include "warehousemind/navigation/AStarPathfinder.hpp"
@@ -15,30 +16,6 @@
 namespace {
 
 using namespace warehousemind;
-
-class ConsoleStepPrinter final : public engine::ISimulationObserver {
-public:
-    void onStepCompleted(const engine::StepSummary& summary) override {
-        for (const auto& robot : summary.robots) {
-            std::cout << "[t=" << std::setw(3) << summary.timestep
-                      << " | " << std::fixed << std::setprecision(1)
-                      << std::setw(5) << summary.simulationTimeSeconds << "s] "
-                      << "Robot #" << robot.id.value
-                      << " pos=(" << std::setw(2) << robot.position.x
-                      << ", " << std::setw(2) << robot.position.y << ")";
-
-            if (robot.destination.has_value()) {
-                std::cout << " -> dest=(" << robot.destination->x
-                          << ", " << robot.destination->y << ")";
-            }
-
-            std::cout << " | status=" << core::toString(robot.status)
-                      << " | battery=" << std::setprecision(2) << robot.batteryPercentage << "%"
-                      << " | remaining_steps=" << robot.remainingWaypoints
-                      << '\n';
-        }
-    }
-};
 
 std::filesystem::path resolveDefaultMapPath() {
     const std::filesystem::path relativeCandidate = std::filesystem::path("config") / "warehouse_30x30.map";
@@ -61,8 +38,15 @@ std::filesystem::path resolveDefaultMapPath() {
 
 int main(int argc, char* argv[]) {
     std::filesystem::path mapPath = resolveDefaultMapPath();
-    if (argc >= 3 && std::string_view(argv[1]) == "--map") {
-        mapPath = argv[2];
+    bool showGridEachStep = true;
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg(argv[i]);
+        if (arg == "--map" && i + 1 < argc) {
+            mapPath = argv[++i];
+        } else if (arg == "--summary-only") {
+            showGridEachStep = false;
+        }
     }
 
     std::string parseError;
@@ -81,12 +65,9 @@ int main(int argc, char* argv[]) {
         std::make_unique<navigation::AStarPathfinder>(),
         simConfig);
 
-    auto printer = std::make_shared<ConsoleStepPrinter>();
-    engine.addObserver(printer);
-
-    // Spawn a single robot near the top-left charging/pickup zone and navigate to bottom-right drop-off
+    // Spawn robot at (2, 2) with speed = 1.0 cell/step so it advances one cell per timestep
     const core::GridPosition startPos{2, 2};
-    const core::GridPosition destination{26, 27};
+    const core::GridPosition goalPos{26, 27};
 
     const auto robotIdOpt = engine.spawnRobot(startPos, /*movementSpeed=*/1.0, /*initialBattery=*/100.0);
     if (!robotIdOpt.has_value()) {
@@ -94,33 +75,61 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    const auto dispatch = engine.assignDestination(*robotIdOpt, destination);
+    const auto dispatch = engine.assignDestination(*robotIdOpt, goalPos);
     if (!dispatch.succeeded()) {
         std::cerr << "Failed to assign destination: " << engine::toString(dispatch.status) << '\n';
         return 1;
     }
 
-    std::cout << "=== WarehouseMind Simulation Demo ===\n";
+    std::cout << "=== WarehouseMind A* Navigation & Console Visualization ===\n";
     std::cout << "Map: " << mapPath.string() << " ("
               << engine.warehouse().width() << "x" << engine.warehouse().height() << ")\n";
-    std::cout << "Spawned Robot #" << robotIdOpt->value
-              << " at (" << startPos.x << ", " << startPos.y << ")"
-              << " -> Destination (" << destination.x << ", " << destination.y << ")"
-              << " | Planned route length: " << dispatch.routeLength << " steps\n\n";
+    std::cout << "Legend: R=Robot  S=Shelf  #=Wall  .=Empty  *=Route  G=Goal\n";
+    std::cout << "Robot #" << robotIdOpt->value
+              << " Start=(" << startPos.x << ", " << startPos.y << ")"
+              << " -> Goal=(" << goalPos.x << ", " << goalPos.y << ")"
+              << " | Route Steps=" << dispatch.routeLength
+              << " | Path Cost=" << std::fixed << std::setprecision(1) << dispatch.routeCost << "\n\n";
 
-    std::cout << "Initial Warehouse Layout:\n"
-              << engine.warehouse().toAscii({{startPos, *robotIdOpt}}) << "\n\n";
+    if (const auto* initialRobot = engine.findRobot(*robotIdOpt)) {
+        std::cout << "[t=  0 |   0.0s] Initial planned route:\n"
+                  << engine::ConsoleVisualizer::render(engine.warehouse(), *initialRobot) << "\n\n";
+    }
 
-    std::cout << "Simulation Trace:\n";
-    engine.runUntilAllSettled(/*maxSteps=*/200);
+    // Advance simulation one timestep (one cell) at a time until arrival
+    constexpr std::size_t kMaxSteps = 200;
+    for (std::size_t stepIdx = 0; stepIdx < kMaxSteps; ++stepIdx) {
+        const auto* currentRobot = engine.findRobot(*robotIdOpt);
+        if (currentRobot == nullptr || currentRobot->status() != core::RobotStatus::Moving) {
+            break;
+        }
 
-    const auto* robot = engine.findRobot(*robotIdOpt);
-    if (robot != nullptr) {
-        std::cout << "\nFinal State: Robot #" << robot->id().value
-                  << " at (" << robot->position().x << ", " << robot->position().y << ")"
-                  << " | status=" << core::toString(robot->status())
-                  << " | battery=" << std::fixed << std::setprecision(2) << robot->batteryPercentage() << "%"
-                  << " | total_cells_traveled=" << robot->totalCellsTraveled() << '\n';
+        const auto summary = engine.step();
+        const auto* updatedRobot = engine.findRobot(*robotIdOpt);
+        if (updatedRobot == nullptr) {
+            break;
+        }
+
+        std::cout << "[t=" << std::setw(3) << summary.timestep
+                  << " | " << std::fixed << std::setprecision(1)
+                  << std::setw(5) << summary.simulationTimeSeconds << "s] "
+                  << "Robot R pos=(" << std::setw(2) << updatedRobot->position().x
+                  << ", " << std::setw(2) << updatedRobot->position().y << ")"
+                  << " | status=" << core::toString(updatedRobot->status())
+                  << " | battery=" << std::setprecision(2) << updatedRobot->batteryPercentage() << "%"
+                  << " | remaining=" << updatedRobot->remainingWaypoints() << '\n';
+
+        if (showGridEachStep) {
+            std::cout << engine::ConsoleVisualizer::render(engine.warehouse(), *updatedRobot) << "\n\n";
+        }
+    }
+
+    if (const auto* finalRobot = engine.findRobot(*robotIdOpt)) {
+        std::cout << "Final State: Robot #" << finalRobot->id().value
+                  << " at (" << finalRobot->position().x << ", " << finalRobot->position().y << ")"
+                  << " | status=" << core::toString(finalRobot->status())
+                  << " | battery=" << std::fixed << std::setprecision(2) << finalRobot->batteryPercentage() << "%"
+                  << " | total_cells_traveled=" << finalRobot->totalCellsTraveled() << '\n';
     }
 
     return 0;

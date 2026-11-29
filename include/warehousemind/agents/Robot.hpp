@@ -1,11 +1,16 @@
 #pragma once
 
 #include "warehousemind/core/Types.hpp"
+#include "warehousemind/navigation/IPathfinder.hpp"
 
 #include <cstddef>
 #include <optional>
 #include <span>
 #include <vector>
+
+namespace warehousemind::world {
+class Warehouse;
+} // namespace warehousemind::world
 
 namespace warehousemind::agents {
 
@@ -56,6 +61,21 @@ public:
      * @brief Returns the immediate next waypoint along the active route, if any.
      */
     [[nodiscard]] std::optional<core::GridPosition> peekNextWaypoint() const noexcept;
+
+    /**
+     * @brief Plans a route to destination using pathfinder and warehouse, and assigns it if found.
+     */
+    [[nodiscard]] navigation::PathResult planPath(
+        const world::Warehouse& warehouse,
+        const navigation::IPathfinder& pathfinder,
+        const core::GridPosition& destination,
+        navigation::PathQueryOptions options = {});
+
+    /**
+     * @brief Moves the robot one cell forward along its calculated route inside warehouse.
+     * @return true if the robot moved one cell; false if idle, blocked, out of battery, or no route.
+     */
+    bool stepAlongRoute(world::Warehouse& warehouse, double drainPerCell = 0.25) noexcept;
 
     /**
      * @brief Assigns a destination and computed route to the robot.

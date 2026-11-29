@@ -1,3 +1,4 @@
+#include "warehousemind/engine/ConsoleVisualizer.hpp"
 #include "warehousemind/engine/SimulationEngine.hpp"
 #include "warehousemind/world/WarehouseConfig.hpp"
 
@@ -155,6 +156,34 @@ TEST(SimulationEngineTest, HandlesMultiRobotOccupancyConflictWithoutCollision) {
     const auto d1 = engine.assignDestination(*r1, {5, 1});
     EXPECT_EQ(d1.status, DispatchStatus::NoPathFound);
     EXPECT_NE(engine.findRobot(*r1)->position(), engine.findRobot(*r2)->position());
+}
+
+TEST(ConsoleVisualizerTest, RendersRobotShelvesWallsFloorRouteAndGoal) {
+    const auto cfg = WarehouseConfig::fromAsciiLines({
+        "#######",
+        "#..S..#",
+        "#.....#",
+        "#######"
+    });
+    ASSERT_TRUE(cfg.has_value());
+
+    SimulationEngine engine{Warehouse(*cfg)};
+    const auto r1 = engine.spawnRobot({1, 1}, 1.0, 100.0);
+    ASSERT_TRUE(r1.has_value());
+
+    const auto dispatch = engine.assignDestination(*r1, {5, 1});
+    ASSERT_TRUE(dispatch.succeeded());
+
+    const auto* robot = engine.findRobot(*r1);
+    ASSERT_NE(robot, nullptr);
+
+    const std::string rendered = ConsoleVisualizer::render(engine.warehouse(), *robot);
+    const std::string expected =
+        "#######\n"
+        "#R*S*G#\n"
+        "#.***.#\n"
+        "#######";
+    EXPECT_EQ(rendered, expected);
 }
 
 } // namespace

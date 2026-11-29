@@ -1,5 +1,7 @@
 #include "warehousemind/agents/Robot.hpp"
 
+#include "warehousemind/world/Warehouse.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -64,6 +66,50 @@ std::optional<core::GridPosition> Robot::peekNextWaypoint() const noexcept {
         return std::nullopt;
     }
     return route_[routeIndex_];
+}
+
+navigation::PathResult Robot::planPath(
+    const world::Warehouse& warehouse,
+    const navigation::IPathfinder& pathfinder,
+    const core::GridPosition& destination,
+    navigation::PathQueryOptions options) {
+    if (status_ == core::RobotStatus::OutOfBattery || batteryPercentage_ <= 0.0) {
+        status_ = core::RobotStatus::OutOfBattery;
+        return navigation::PathResult{navigation::PathStatus::NoPathFound, {}, 0.0};
+    }
+
+    if (!options.ignoringRobot.has_value()) {
+        options.ignoringRobot = id_;
+    }
+
+    navigation::PathResult result = pathfinder.findPath(
+        warehouse,
+        position_,
+        destination,
+        options);
+
+    if (result.succeeded()) {
+        assignRoute(destination, result.waypoints);
+    }
+
+    return result;
+}
+
+bool Robot::stepAlongRoute(world::Warehouse& warehouse, double drainPerCell) noexcept {
+    if (status_ != core::RobotStatus::Moving ||
+        batteryPercentage_ <= 0.0 ||
+        !hasNextWaypoint()) {
+        return false;
+    }
+
+    const core::GridPosition nextPos = route_[routeIndex_];
+    if (!warehouse.moveOccupant(position_, nextPos, id_)) {
+        markBlocked();
+        return false;
+    }
+
+    commitStep(nextPos, drainPerCell);
+    return true;
 }
 
 void Robot::assignRoute(

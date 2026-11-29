@@ -24,6 +24,7 @@ add_library(warehousemind_core STATIC
     src/world/Warehouse.cpp
     src/navigation/AStarPathfinder.cpp
     src/agents/Robot.cpp
+    src/engine/ConsoleVisualizer.cpp
     src/engine/SimulationEngine.cpp
 )
 

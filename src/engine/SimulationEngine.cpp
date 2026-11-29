@@ -57,51 +57,54 @@ std::optional<core::RobotId> SimulationEngine::spawnRobot(
 
 DispatchResult SimulationEngine::assignDestination(
     core::RobotId robotId,
-    const core::GridPosition& destination) {
+    const core::GridPosition& destination,
+    std::optional<navigation::MovementCostConfig> costConfig) {
     agents::Robot* robot = findRobotMutable(robotId);
     if (robot == nullptr) {
-        return DispatchResult{DispatchStatus::RobotNotFound, 0};
+        return DispatchResult{DispatchStatus::RobotNotFound, 0, 0.0};
     }
 
     if (robot->status() == core::RobotStatus::OutOfBattery ||
         robot->batteryPercentage() <= 0.0) {
-        return DispatchResult{DispatchStatus::RobotOutOfBattery, 0};
+        return DispatchResult{DispatchStatus::RobotOutOfBattery, 0, 0.0};
     }
 
     if (!warehouse_.isInside(destination)) {
-        return DispatchResult{DispatchStatus::InvalidDestination, 0};
+        return DispatchResult{DispatchStatus::InvalidDestination, 0, 0.0};
     }
 
     if (!warehouse_.isTraversable(destination)) {
-        return DispatchResult{DispatchStatus::InaccessibleDestination, 0};
+        return DispatchResult{DispatchStatus::InaccessibleDestination, 0, 0.0};
     }
 
-    const navigation::PathQueryOptions queryOptions{
-        true,
-        robotId
-    };
-    const navigation::PathResult pathResult = pathfinder_->findPath(
+    navigation::PathQueryOptions queryOptions;
+    queryOptions.respectOccupancy = true;
+    queryOptions.ignoringRobot = robotId;
+    queryOptions.costConfig = costConfig;
+
+    const navigation::PathResult pathResult = robot->planPath(
         warehouse_,
-        robot->position(),
+        *pathfinder_,
         destination,
         queryOptions);
 
     switch (pathResult.status) {
-        case navigation::PathStatus::Found: {
-            const std::size_t routeLen = pathResult.waypoints.size();
-            robot->assignRoute(destination, pathResult.waypoints);
-            return DispatchResult{DispatchStatus::Accepted, routeLen};
-        }
+        case navigation::PathStatus::Found:
+            return DispatchResult{
+                DispatchStatus::Accepted,
+                pathResult.waypoints.size(),
+                pathResult.totalCost
+            };
         case navigation::PathStatus::InvalidGoal:
-            return DispatchResult{DispatchStatus::InvalidDestination, 0};
+            return DispatchResult{DispatchStatus::InvalidDestination, 0, 0.0};
         case navigation::PathStatus::InaccessibleGoal:
-            return DispatchResult{DispatchStatus::InaccessibleDestination, 0};
+            return DispatchResult{DispatchStatus::InaccessibleDestination, 0, 0.0};
         case navigation::PathStatus::InvalidStart:
         case navigation::PathStatus::NoPathFound:
-            return DispatchResult{DispatchStatus::NoPathFound, 0};
+            return DispatchResult{DispatchStatus::NoPathFound, 0, 0.0};
     }
 
-    return DispatchResult{DispatchStatus::NoPathFound, 0};
+    return DispatchResult{DispatchStatus::NoPathFound, 0, 0.0};
 }
 
 bool SimulationEngine::placeTemporaryObstacle(const core::GridPosition& pos) noexcept {

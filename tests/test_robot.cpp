@@ -1,4 +1,7 @@
 #include "warehousemind/agents/Robot.hpp"
+#include "warehousemind/navigation/AStarPathfinder.hpp"
+#include "warehousemind/world/Warehouse.hpp"
+#include "warehousemind/world/WarehouseConfig.hpp"
 
 #include <gtest/gtest.h>
 
@@ -8,6 +11,8 @@ namespace {
 
 using namespace warehousemind::agents;
 using namespace warehousemind::core;
+using namespace warehousemind::navigation;
+using namespace warehousemind::world;
 
 TEST(RobotTest, ValidatesConstructionParameters) {
     EXPECT_THROW(Robot(kInvalidRobotId, {0, 0}), std::invalid_argument);
@@ -68,6 +73,38 @@ TEST(RobotTest, TransitionsToOutOfBatteryAndRecharges) {
     robot.applyCharging(10.0, 10.0);
     EXPECT_DOUBLE_EQ(robot.batteryPercentage(), 100.0);
     EXPECT_EQ(robot.status(), RobotStatus::Idle);
+}
+
+TEST(RobotTest, PlansPathAndStepsOneCellAtATimeWithWarehouse) {
+    const auto cfg = WarehouseConfig::fromAsciiLines({
+        "######",
+        "#..S.#",
+        "#....#",
+        "######"
+    });
+    ASSERT_TRUE(cfg.has_value());
+    Warehouse warehouse(*cfg);
+    AStarPathfinder pathfinder;
+
+    Robot robot(RobotId{1}, {1, 1}, 1.0, 100.0);
+    ASSERT_TRUE(warehouse.occupy({1, 1}, robot.id()));
+
+    const PathResult plan = robot.planPath(warehouse, pathfinder, {4, 1});
+    ASSERT_TRUE(plan.succeeded());
+    ASSERT_EQ(plan.waypoints.size(), 5u);
+    EXPECT_EQ(robot.status(), RobotStatus::Moving);
+
+    std::size_t steps = 0;
+    while (robot.stepAlongRoute(warehouse, 0.5)) {
+        ++steps;
+        EXPECT_EQ(warehouse.occupantAt(robot.position()), robot.id());
+    }
+
+    EXPECT_EQ(steps, 5u);
+    EXPECT_EQ(robot.position(), (GridPosition{4, 1}));
+    EXPECT_TRUE(robot.hasReachedDestination());
+    EXPECT_EQ(robot.status(), RobotStatus::Idle);
+    EXPECT_DOUBLE_EQ(robot.batteryPercentage(), 97.5);
 }
 
 } // namespace
