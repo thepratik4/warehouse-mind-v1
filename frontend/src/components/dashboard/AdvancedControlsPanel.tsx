@@ -42,12 +42,11 @@ export function AdvancedControlsPanel({
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: "10px",
+        gap: "9px",
         fontSize: "11.5px",
         padding: "2px 0",
       }}
     >
-      {/* Scenario selector */}
       <ControlBlock title="Warehouse Scenario">
         <select
           value={state.active_scenario}
@@ -66,7 +65,6 @@ export function AdvancedControlsPanel({
         </select>
       </ControlBlock>
 
-      {/* Fleet size & Robot speed */}
       <ControlBlock title={`Fleet Size (${state.robots.length} AMRs)`}>
         <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
           {[5, 10, 15, 20].map((size) => (
@@ -81,9 +79,7 @@ export function AdvancedControlsPanel({
         </div>
       </ControlBlock>
 
-      <ControlBlock
-        title={`Robot Speed (${state.robot_speed_multiplier.toFixed(1)} cells/s)`}
-      >
+      <ControlBlock title={`Robot Speed (${state.robot_speed_multiplier.toFixed(1)} cells/s)`}>
         <input
           type="range"
           min={0.5}
@@ -92,14 +88,11 @@ export function AdvancedControlsPanel({
           value={state.robot_speed_multiplier}
           disabled={isBusy}
           onChange={(e) => onSetFleetSpeed(Number(e.target.value))}
-          style={{ width: "100%", accentColor: "#22d3ee" }}
+          style={{ width: "100%", accentColor: "#2563EB", cursor: "pointer" }}
         />
       </ControlBlock>
 
-      {/* Order arrival rate & Emergency priority order */}
-      <ControlBlock
-        title={`Order Arrival Rate (${state.order_arrival_rate.toFixed(2)} / step)`}
-      >
+      <ControlBlock title={`Order Arrival Rate (${state.order_arrival_rate.toFixed(2)} / step)`}>
         <input
           type="range"
           min={0}
@@ -108,7 +101,7 @@ export function AdvancedControlsPanel({
           value={state.order_arrival_rate}
           disabled={isBusy}
           onChange={(e) => onSetArrivalRate(Number(e.target.value))}
-          style={{ width: "100%", accentColor: "#10b981", marginBottom: 6 }}
+          style={{ width: "100%", accentColor: "#16A34A", marginBottom: 7, cursor: "pointer" }}
         />
         <ActionBtn
           accent="crimson"
@@ -118,24 +111,21 @@ export function AdvancedControlsPanel({
         />
       </ControlBlock>
 
-      {/* Dynamic obstacles & Aisle disable */}
-      <ControlBlock title="Dynamic Obstacles & Aisles">
-        <div style={{ display: "flex", gap: "6px", marginBottom: 6 }}>
+      <ControlBlock title="Dynamic Obstacles & Aisle Control">
+        <div style={{ display: "flex", gap: "6px", marginBottom: 7 }}>
           <ActionBtn
             accent="amber"
             label="+3 Random Obstacles"
             disabled={isBusy}
             onClick={() => onSpawnObstacles(3)}
           />
-          <ActionBtn
-            label="Clear All"
-            disabled={isBusy}
-            onClick={onClearObstacles}
-          />
+          <ActionBtn label="Clear All" disabled={isBusy} onClick={onClearObstacles} />
         </div>
 
         <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-          <span style={{ color: "var(--text-muted)", fontSize: "11px" }}>Row Y:</span>
+          <span style={{ color: "var(--text-muted)", fontSize: "11px", fontWeight: 500 }}>
+            Row Y:
+          </span>
           <input
             type="number"
             min={1}
@@ -145,9 +135,9 @@ export function AdvancedControlsPanel({
             style={{
               width: 52,
               padding: "4px 6px",
-              borderRadius: "4px",
-              border: "1px solid var(--border-subtle)",
-              background: "#0b111a",
+              borderRadius: "6px",
+              border: "1px solid var(--border-strong)",
+              background: "#FFFFFF",
               color: "var(--text-primary)",
             }}
           />
@@ -157,15 +147,10 @@ export function AdvancedControlsPanel({
             disabled={isBusy}
             onClick={() => onDisableAisle(aisleRow)}
           />
-          <ActionBtn
-            label="Enable"
-            disabled={isBusy}
-            onClick={() => onEnableAisle(aisleRow)}
-          />
+          <ActionBtn label="Enable" disabled={isBusy} onClick={() => onEnableAisle(aisleRow)} />
         </div>
       </ControlBlock>
 
-      {/* Charging fault simulation */}
       <ControlBlock title="Charging Station Fault Injection">
         <div style={{ display: "flex", gap: "6px" }}>
           <ActionBtn
@@ -185,26 +170,20 @@ export function AdvancedControlsPanel({
   );
 }
 
-function ControlBlock({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function ControlBlock({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div
       style={{
-        padding: "8px 9px",
-        borderRadius: "6px",
-        background: "var(--bg-elevated)",
+        padding: "9px 10px",
+        borderRadius: "8px",
+        background: "var(--bg-subtle)",
         border: "1px solid var(--border-subtle)",
       }}
     >
       <div
         style={{
           fontSize: "10.5px",
-          fontWeight: 600,
+          fontWeight: 700,
           color: "var(--text-secondary)",
           marginBottom: "6px",
         }}
@@ -229,22 +208,22 @@ function ActionBtn({
   active?: boolean;
   accent?: "amber" | "crimson";
 }) {
-  let bg = "#0f1723";
-  let border = "var(--border-subtle)";
+  let bg = "#FFFFFF";
+  let border = "var(--border-strong)";
   let color = "var(--text-primary)";
 
   if (active) {
-    bg = "rgba(34, 211, 238, 0.16)";
-    border = "rgba(34, 211, 238, 0.55)";
-    color = "#22d3ee";
+    bg = "#EFF6FF";
+    border = "#93C5FD";
+    color = "#1D4ED8";
   } else if (accent === "amber") {
-    bg = "rgba(245, 158, 11, 0.14)";
-    border = "rgba(245, 158, 11, 0.45)";
-    color = "#fbbf24";
+    bg = "#FEF3C7";
+    border = "#FCD34D";
+    color = "#B45309";
   } else if (accent === "crimson") {
-    bg = "rgba(239, 68, 68, 0.15)";
-    border = "rgba(239, 68, 68, 0.5)";
-    color = "#fca5a5";
+    bg = "#FEF2F2";
+    border = "#FECACA";
+    color = "#DC2626";
   }
 
   return (
@@ -254,15 +233,15 @@ function ActionBtn({
       onClick={onClick}
       style={{
         flex: 1,
-        padding: "5px 7px",
-        borderRadius: "5px",
+        padding: "5px 8px",
+        borderRadius: "6px",
         border: `1px solid ${border}`,
         background: bg,
         color,
         fontSize: "11px",
         fontWeight: 600,
         cursor: disabled ? "not-allowed" : "pointer",
-        opacity: disabled ? 0.55 : 1,
+        opacity: disabled ? 0.52 : 1,
         whiteSpace: "nowrap",
       }}
     >
@@ -274,9 +253,10 @@ function ActionBtn({
 const selectStyle: React.CSSProperties = {
   width: "100%",
   padding: "6px 8px",
-  borderRadius: "5px",
-  border: "1px solid var(--border-subtle)",
-  background: "#0b111a",
+  borderRadius: "6px",
+  border: "1px solid var(--border-strong)",
+  background: "#FFFFFF",
   color: "var(--text-primary)",
   fontSize: "12px",
+  fontWeight: 500,
 };

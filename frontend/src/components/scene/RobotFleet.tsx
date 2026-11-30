@@ -1,29 +1,29 @@
 import { useMemo } from "react";
-import type { OrderState, RobotState } from "../../types/simulation";
+import type { OrderState, RobotState, WarehouseState } from "../../types/simulation";
 import { RobotAgent } from "./RobotAgent";
 import { RouteVisualizer } from "./RouteVisualizer";
 
 interface RobotFleetProps {
   robots: RobotState[];
   orders: OrderState[];
-  width: number;
-  height: number;
+  warehouse: WarehouseState;
   speedHz: number;
   lastStateUpdatedAtRef: React.MutableRefObject<number>;
   selectedRobotId: number | null;
   showAllPaths: boolean;
+  showLabels: boolean;
   onSelectRobot: (robotId: number) => void;
 }
 
 export function RobotFleet({
   robots,
   orders,
-  width,
-  height,
+  warehouse,
   speedHz,
   lastStateUpdatedAtRef,
   selectedRobotId,
   showAllPaths,
+  showLabels,
   onSelectRobot,
 }: RobotFleetProps) {
   const activeOrderByRobot = useMemo(() => {
@@ -40,14 +40,16 @@ export function RobotFleet({
     <group>
       {robots.map((robot) => {
         const isSelected = robot.id === selectedRobotId;
+        const activeOrder = activeOrderByRobot.get(robot.id);
         return (
           <group key={robot.id}>
             <RobotAgent
               robot={robot}
-              activeOrder={activeOrderByRobot.get(robot.id)}
-              width={width}
-              height={height}
+              activeOrder={activeOrder}
+              width={warehouse.width}
+              height={warehouse.height}
               speedHz={speedHz}
+              showLabels={showLabels}
               lastStateUpdatedAtRef={lastStateUpdatedAtRef}
               selected={isSelected}
               onSelect={onSelectRobot}
@@ -55,8 +57,8 @@ export function RobotFleet({
             {(isSelected || showAllPaths) && (
               <RouteVisualizer
                 robot={robot}
-                width={width}
-                height={height}
+                activeOrder={activeOrder}
+                warehouse={warehouse}
                 highlighted={isSelected}
               />
             )}

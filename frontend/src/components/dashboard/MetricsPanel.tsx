@@ -22,75 +22,90 @@ export function MetricsPanel({ state }: MetricsPanelProps) {
   return (
     <section
       style={{
-        padding: "11px 14px",
+        padding: "12px 14px",
         borderBottom: "1px solid var(--border-subtle)",
+        display: "flex",
+        flexDirection: "column",
+        gap: "10px",
       }}
     >
-      <div
-        style={{
-          fontSize: "11px",
-          fontWeight: 700,
-          letterSpacing: "0.08em",
-          color: "var(--text-secondary)",
-          marginBottom: "8px",
-          textTransform: "uppercase",
-        }}
-      >
-        Live Operations Telemetry
+      {/* Fleet Overview */}
+      <div>
+        <SectionTitle title="Fleet Overview" />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "6px" }}>
+          <KpiCard label="Total" value={String(totalRobots)} />
+          <KpiCard label="Active" value={String(activeRobots)} accent="#2563EB" />
+          <KpiCard label="Idle" value={String(idleRobots)} accent="#64748B" />
+          <KpiCard label="Charging" value={String(chargingRobots)} accent="#F59E0B" />
+        </div>
       </div>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-          gap: "7px",
-        }}
-      >
-        <KpiCard label="Total Robots" value={String(totalRobots)} />
-        <KpiCard label="Active" value={String(activeRobots)} accent="#22d3ee" />
-        <KpiCard label="Idle" value={String(idleRobots)} accent="#94a3b8" />
-        <KpiCard label="Charging" value={String(chargingRobots)} accent="#10b981" />
-        <KpiCard label="Active Orders" value={String(activeOrders)} accent="#f59e0b" />
-        <KpiCard label="Completed" value={String(completedOrders)} accent="#34d399" />
-        <KpiCard label="Avg Completion" value={`${avgCompletionTime.toFixed(1)}s`} />
-        <KpiCard
-          label="Collisions"
-          value={String(collisionCount)}
-          accent={collisionCount === 0 ? "#10b981" : "#ef4444"}
-        />
-        <KpiCard
-          label="Utilization"
-          value={`${robotUtilizationPct.toFixed(1)}%`}
-          accent="#38bdf8"
-        />
+      {/* Order Statistics */}
+      <div>
+        <SectionTitle title="Order Statistics" />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "6px" }}>
+          <KpiCard label="Active" value={String(activeOrders)} accent="#2563EB" />
+          <KpiCard label="Completed" value={String(completedOrders)} accent="#16A34A" />
+          <KpiCard label="Avg Time" value={`${avgCompletionTime.toFixed(1)}s`} />
+        </div>
       </div>
 
-      <div
-        className="mono"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: "3px 8px",
-          marginTop: "8px",
-          padding: "6px 8px",
-          borderRadius: "6px",
-          background: "rgba(9, 13, 19, 0.55)",
-          border: "1px solid var(--border-subtle)",
-          fontSize: "10.5px",
-          color: "var(--text-secondary)",
-        }}
-      >
-        <span>Replans: {metrics.simulation.replan_events}</span>
-        <span>Obs Detect: {metrics.simulation.obstacle_detections}</span>
-        <span>Hotspots: {metrics.simulation.active_congested_cells}</span>
-        <span>Junctions: {metrics.simulation.intersection_arbitrations}</span>
-        <span>
-          Deadlocks: {metrics.simulation.deadlocks_resolved}/
-          {metrics.simulation.deadlocks_detected}
-        </span>
-        <span>Reassigned: {metrics.scheduler.orders_reassigned}</span>
+      {/* Performance */}
+      <div>
+        <SectionTitle title="Performance" />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px" }}>
+          <KpiCard
+            label="Collisions"
+            value={String(collisionCount)}
+            accent={collisionCount === 0 ? "#16A34A" : "#DC2626"}
+          />
+          <KpiCard
+            label="Robot Utilization"
+            value={`${robotUtilizationPct.toFixed(1)}%`}
+            accent="#2563EB"
+          />
+        </div>
+
+        <div
+          className="mono"
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr 1fr",
+            gap: "4px 8px",
+            marginTop: "6px",
+            padding: "6px 9px",
+            borderRadius: "7px",
+            background: "var(--bg-subtle)",
+            border: "1px solid var(--border-subtle)",
+            fontSize: "10.5px",
+            color: "var(--text-secondary)",
+          }}
+        >
+          <span>Replans: {metrics.simulation.replan_events}</span>
+          <span>
+            Deadlocks: {metrics.simulation.deadlocks_resolved}/{metrics.simulation.deadlocks_detected}
+          </span>
+          <span>Hotspots: {metrics.simulation.active_congested_cells}</span>
+        </div>
       </div>
     </section>
+  );
+}
+
+function SectionTitle({ title }: { title: string }) {
+  return (
+    <div
+      style={{
+        fontSize: "10.5px",
+        fontWeight: 700,
+        letterSpacing: "0.06em",
+        color: "var(--text-muted)",
+        marginBottom: "5px",
+        textTransform: "uppercase",
+      }}
+    >
+      {title}
+    </div>
   );
 }
 
@@ -107,12 +122,12 @@ function KpiCard({
     <div
       style={{
         padding: "7px 8px",
-        borderRadius: "6px",
-        background: "var(--bg-elevated)",
+        borderRadius: "7px",
+        background: "var(--bg-subtle)",
         border: "1px solid var(--border-subtle)",
       }}
     >
-      <div style={{ fontSize: "10px", color: "var(--text-muted)", marginBottom: "2px" }}>
+      <div style={{ fontSize: "10px", color: "var(--text-muted)", marginBottom: "2px", fontWeight: 500 }}>
         {label}
       </div>
       <div

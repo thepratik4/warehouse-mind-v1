@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { TopControlBar } from "./components/TopControlBar";
 import { TelemetrySidebar } from "./components/dashboard/TelemetrySidebar";
-import { WarehouseScene } from "./components/scene/WarehouseScene";
+import type { SceneLayers } from "./components/scene/WarehouseEnvironment";
+import { WarehouseScene, type CameraPreset } from "./components/scene/WarehouseScene";
 import { useSimulation } from "./hooks/useSimulation";
 
 export function App() {
@@ -18,12 +19,33 @@ export function App() {
     actions,
   } = useSimulation();
 
-  const [showAllPaths, setShowAllPaths] = useState(false);
-  const [showGrid, setShowGrid] = useState(true);
-  const [cameraResetToken, setCameraResetToken] = useState(0);
+  const [layers, setLayers] = useState<SceneLayers>({
+    grid: true,
+    paths: true,
+    zones: true,
+    shelves: true,
+    congestion: true,
+    labels: true,
+  });
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("isometric");
+  const [cameraCommandToken, setCameraCommandToken] = useState(0);
   const [interactionMode, setInteractionMode] = useState<"inspect" | "obstacle" | "spawn">(
     "inspect"
   );
+
+  const handleToggleLayer = (layer: keyof SceneLayers) => {
+    setLayers((prev) => ({ ...prev, [layer]: !prev[layer] }));
+  };
+
+  const handleCameraPreset = (preset: CameraPreset) => {
+    setCameraPreset(preset);
+    setCameraCommandToken((n) => n + 1);
+  };
+
+  const handleCameraReset = () => {
+    setCameraPreset("isometric");
+    setCameraCommandToken((n) => n + 1);
+  };
 
   const handleCellClick = (x: number, y: number, cellChar: string) => {
     if (interactionMode === "obstacle") {
@@ -49,9 +71,10 @@ export function App() {
         timestep={state?.timestep ?? 0}
         simTimeSeconds={state?.simulation_time_seconds ?? 0}
         speedHz={state?.speed_hz ?? 4}
+        activeScenario={state?.active_scenario ?? ""}
         connectionStatus={connectionStatus}
-        showAllPaths={showAllPaths}
-        showGrid={showGrid}
+        layers={layers}
+        cameraPreset={cameraPreset}
         interactionMode={interactionMode}
         isBusy={isBusy}
         onStart={() => void actions.start()}
@@ -62,9 +85,9 @@ export function App() {
         onSpeedChange={(hz) => void actions.setSpeed(hz)}
         onSpawnRobot={() => void actions.spawnRobot()}
         onGenerateOrder={() => void actions.generateOrders(1)}
-        onTogglePaths={() => setShowAllPaths((v) => !v)}
-        onToggleGrid={() => setShowGrid((v) => !v)}
-        onCameraReset={() => setCameraResetToken((n) => n + 1)}
+        onToggleLayer={handleToggleLayer}
+        onCameraReset={handleCameraReset}
+        onCameraPreset={handleCameraPreset}
         onChangeInteractionMode={setInteractionMode}
       />
 
@@ -74,11 +97,12 @@ export function App() {
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
-            padding: "8px 16px",
-            background: "rgba(239, 68, 68, 0.14)",
-            borderBottom: "1px solid rgba(239, 68, 68, 0.45)",
-            color: "#fca5a5",
+            padding: "8px 18px",
+            background: "#FEF2F2",
+            borderBottom: "1px solid #FECACA",
+            color: "#DC2626",
             fontSize: "12px",
+            fontWeight: 500,
           }}
         >
           <span>{error}</span>
@@ -88,9 +112,9 @@ export function App() {
             style={{
               background: "transparent",
               border: "none",
-              color: "#fca5a5",
+              color: "#DC2626",
               cursor: "pointer",
-              fontWeight: 600,
+              fontWeight: 700,
             }}
           >
             Dismiss
@@ -103,9 +127,9 @@ export function App() {
           <WarehouseScene
             state={state}
             selectedRobotId={selectedRobotId}
-            showAllPaths={showAllPaths}
-            showGrid={showGrid}
-            cameraResetToken={cameraResetToken}
+            layers={layers}
+            cameraPreset={cameraPreset}
+            cameraCommandToken={cameraCommandToken}
             interactionMode={interactionMode}
             lastStateUpdatedAtRef={lastStateUpdatedAtRef}
             onSelectRobot={setSelectedRobotId}

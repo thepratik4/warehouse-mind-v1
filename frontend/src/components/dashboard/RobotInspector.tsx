@@ -1,4 +1,5 @@
 import type { OrderState, RobotState } from "../../types/simulation";
+import { getEffectiveVisualStatus, VISUAL_STATUS_COLORS } from "../scene/RobotAgent";
 
 interface RobotInspectorProps {
   robot: RobotState | null;
@@ -13,10 +14,21 @@ export function RobotInspector({
   onToggleAvailability,
   onClearSelection,
 }: RobotInspectorProps) {
+  const visualStatus = robot ? getEffectiveVisualStatus(robot, activeOrder ?? undefined) : "Idle";
+  const statusColor = VISUAL_STATUS_COLORS[visualStatus];
+
+  const routePreview =
+    robot && robot.route.length > 0
+      ? robot.route
+          .slice(0, 4)
+          .map((wp) => `(${wp.x},${wp.y})`)
+          .join(" → ") + (robot.route.length > 4 ? ` … (+${robot.route.length - 4})` : "")
+      : "No active waypoints";
+
   return (
     <section
       style={{
-        padding: "12px 14px",
+        padding: "11px 14px",
         borderBottom: "1px solid var(--border-subtle)",
       }}
     >
@@ -25,19 +37,19 @@ export function RobotInspector({
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          marginBottom: "8px",
+          marginBottom: "7px",
         }}
       >
         <span
           style={{
-            fontSize: "11px",
+            fontSize: "10.5px",
             fontWeight: 700,
-            letterSpacing: "0.08em",
-            color: "var(--text-secondary)",
+            letterSpacing: "0.06em",
+            color: "var(--text-muted)",
             textTransform: "uppercase",
           }}
         >
-          AMR Inspector
+          Robot Inspector
         </span>
         {robot && (
           <button
@@ -46,8 +58,9 @@ export function RobotInspector({
             style={{
               background: "transparent",
               border: "none",
-              color: "var(--text-muted)",
+              color: "var(--accent-primary)",
               fontSize: "11px",
+              fontWeight: 600,
               cursor: "pointer",
             }}
           >
@@ -60,23 +73,23 @@ export function RobotInspector({
         <div
           style={{
             padding: "12px",
-            borderRadius: "6px",
-            background: "rgba(9, 13, 19, 0.45)",
-            border: "1px dashed var(--border-subtle)",
+            borderRadius: "8px",
+            background: "var(--bg-subtle)",
+            border: "1px dashed var(--border-strong)",
             fontSize: "12px",
             color: "var(--text-muted)",
             textAlign: "center",
           }}
         >
-          Click any robot in the 3D scene or fleet list to inspect its route & task.
+          Select an AMR in the 3D warehouse or Fleet tab to inspect route & telemetry.
         </div>
       ) : (
         <div
           style={{
             padding: "10px",
-            borderRadius: "6px",
-            background: "var(--bg-elevated)",
-            border: "1px solid rgba(34, 211, 238, 0.35)",
+            borderRadius: "8px",
+            background: "var(--bg-subtle)",
+            border: "1px solid #BFDBFE",
             fontSize: "12px",
             display: "flex",
             flexDirection: "column",
@@ -84,18 +97,20 @@ export function RobotInspector({
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontWeight: 700, color: "#22d3ee" }}>Robot #{robot.id}</span>
+            <span style={{ fontWeight: 700, color: "var(--text-primary)" }}>AMR-{robot.id}</span>
             <span
               className="mono"
               style={{
-                fontSize: "11px",
-                padding: "2px 7px",
-                borderRadius: "4px",
-                background: "rgba(34, 211, 238, 0.14)",
-                color: "#67e8f9",
+                fontSize: "10.5px",
+                fontWeight: 700,
+                padding: "2px 8px",
+                borderRadius: "999px",
+                background: `${statusColor}1A`,
+                color: statusColor,
+                border: `1px solid ${statusColor}44`,
               }}
             >
-              {robot.status}
+              {visualStatus}
             </span>
           </div>
 
@@ -118,10 +133,8 @@ export function RobotInspector({
                 ? `(${robot.destination.x}, ${robot.destination.y})`
                 : "None"}
             </span>
-            <span>Speed: {robot.movement_speed.toFixed(1)} c/s</span>
-            <span>Waypoints: {robot.remaining_waypoints}</span>
-            <span>Traveled: {robot.total_cells_traveled}</span>
-            <span>Completed: {robot.completed_orders_count}</span>
+            <span>Dist Left: {robot.remaining_waypoints} cells</span>
+            <span>Traveled: {robot.total_cells_traveled} cells</span>
           </div>
 
           {/* Battery meter */}
@@ -134,14 +147,16 @@ export function RobotInspector({
                 marginBottom: "3px",
               }}
             >
-              <span style={{ color: "var(--text-muted)" }}>Battery</span>
-              <span className="mono">{robot.battery_percentage.toFixed(1)}%</span>
+              <span style={{ color: "var(--text-muted)", fontWeight: 500 }}>Battery</span>
+              <span className="mono" style={{ fontWeight: 600 }}>
+                {robot.battery_percentage.toFixed(1)}%
+              </span>
             </div>
             <div
               style={{
                 height: 6,
-                borderRadius: 3,
-                background: "#0b111a",
+                borderRadius: 999,
+                background: "#E2E8F0",
                 overflow: "hidden",
               }}
             >
@@ -151,59 +166,62 @@ export function RobotInspector({
                   height: "100%",
                   background:
                     robot.battery_percentage > 35
-                      ? "#10b981"
+                      ? "#16A34A"
                       : robot.battery_percentage > 15
-                        ? "#f59e0b"
-                        : "#ef4444",
+                        ? "#F59E0B"
+                        : "#DC2626",
                 }}
               />
             </div>
           </div>
 
-          {/* Current task */}
+          {/* Assigned task + planned route */}
           <div
             style={{
-              padding: "6px 8px",
-              borderRadius: "4px",
-              background: "rgba(9, 13, 19, 0.55)",
+              padding: "7px 8px",
+              borderRadius: "6px",
+              background: "#FFFFFF",
+              border: "1px solid var(--border-subtle)",
               fontSize: "11px",
               color: "var(--text-secondary)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "3px",
             }}
           >
             {activeOrder ? (
               <div>
                 <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>
-                  Order #{activeOrder.id} · {activeOrder.status} ({activeOrder.priority})
+                  Task: Order #{activeOrder.id} · {activeOrder.status} ({activeOrder.priority})
                 </div>
-                <div className="mono" style={{ color: "var(--text-muted)", marginTop: 2 }}>
-                  Pickup ({activeOrder.pickup_location.x}, {activeOrder.pickup_location.y}) → Drop (
-                  {activeOrder.drop_off_location.x}, {activeOrder.drop_off_location.y})
+                <div className="mono" style={{ color: "var(--text-muted)", fontSize: "10.5px" }}>
+                  P({activeOrder.pickup_location.x},{activeOrder.pickup_location.y}) → D(
+                  {activeOrder.drop_off_location.x},{activeOrder.drop_off_location.y})
                 </div>
               </div>
             ) : (
-              <span>No active order assigned</span>
+              <span>Task: No active order assigned</span>
             )}
+            <div className="mono" style={{ color: "#2563EB", fontSize: "10px" }}>
+              Route: {routePreview}
+            </div>
           </div>
 
           <button
             type="button"
             onClick={() => onToggleAvailability(robot.id, !robot.available)}
             style={{
-              padding: "5px 8px",
-              borderRadius: "5px",
-              border: `1px solid ${
-                robot.available ? "rgba(239, 68, 68, 0.45)" : "rgba(16, 185, 129, 0.45)"
-              }`,
-              background: robot.available
-                ? "rgba(239, 68, 68, 0.12)"
-                : "rgba(16, 185, 129, 0.12)",
-              color: robot.available ? "#fca5a5" : "#6ee7b7",
+              padding: "6px 8px",
+              borderRadius: "6px",
+              border: `1px solid ${robot.available ? "#FECACA" : "#BBF7D0"}`,
+              background: robot.available ? "#FEF2F2" : "#F0FDF4",
+              color: robot.available ? "#DC2626" : "#15803D",
               fontSize: "11px",
               fontWeight: 600,
               cursor: "pointer",
             }}
           >
-            {robot.available ? "Mark Robot Offline (Test Reassign)" : "Bring Robot Online"}
+            {robot.available ? "Mark Robot Offline" : "Bring Robot Online"}
           </button>
         </div>
       )}

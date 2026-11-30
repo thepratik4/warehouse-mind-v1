@@ -1,26 +1,35 @@
 import {
   Bot,
-  Camera,
+  Box,
+  Compass,
+  Eye,
+  Flame,
   Grid,
   Layers,
+  MapPin,
   PackagePlus,
   Pause,
   Play,
   RotateCcw,
   Route,
+  ShieldAlert,
   StepForward,
+  Tag,
 } from "lucide-react";
 import type { ConnectionStatus } from "../hooks/useSimulation";
 import type { SimulationRunState } from "../types/simulation";
+import type { CameraPreset } from "./scene/WarehouseScene";
+import type { SceneLayers } from "./scene/WarehouseEnvironment";
 
 interface TopControlBarProps {
   runState: SimulationRunState;
   timestep: number;
   simTimeSeconds: number;
   speedHz: number;
+  activeScenario: string;
   connectionStatus: ConnectionStatus;
-  showAllPaths: boolean;
-  showGrid: boolean;
+  layers: SceneLayers;
+  cameraPreset: CameraPreset;
   interactionMode: "inspect" | "obstacle" | "spawn";
   isBusy: boolean;
   onStart: () => void;
@@ -31,9 +40,9 @@ interface TopControlBarProps {
   onSpeedChange: (speedHz: number) => void;
   onSpawnRobot: () => void;
   onGenerateOrder: () => void;
-  onTogglePaths: () => void;
-  onToggleGrid: () => void;
+  onToggleLayer: (layer: keyof SceneLayers) => void;
   onCameraReset: () => void;
+  onCameraPreset: (preset: CameraPreset) => void;
   onChangeInteractionMode: (mode: "inspect" | "obstacle" | "spawn") => void;
 }
 
@@ -42,9 +51,10 @@ export function TopControlBar({
   timestep,
   simTimeSeconds,
   speedHz,
+  activeScenario,
   connectionStatus,
-  showAllPaths,
-  showGrid,
+  layers,
+  cameraPreset,
   interactionMode,
   isBusy,
   onStart,
@@ -55,9 +65,9 @@ export function TopControlBar({
   onSpeedChange,
   onSpawnRobot,
   onGenerateOrder,
-  onTogglePaths,
-  onToggleGrid,
+  onToggleLayer,
   onCameraReset,
+  onCameraPreset,
   onChangeInteractionMode,
 }: TopControlBarProps) {
   const isRunning = runState === "Running";
@@ -65,223 +75,342 @@ export function TopControlBar({
 
   const wsBadgeColor =
     connectionStatus === "live"
-      ? "#10b981"
+      ? "var(--accent-success)"
       : connectionStatus === "connecting"
-        ? "#f59e0b"
-        : "#ef4444";
+        ? "var(--accent-warning)"
+        : "var(--accent-danger)";
+
+  const runStatusStyle = isRunning
+    ? { bg: "#DCFCE7", color: "#15803D", border: "#BBF7D0" }
+    : isPaused
+      ? { bg: "#FEF3C7", color: "#B45309", border: "#FDE68A" }
+      : { bg: "#F1F5F9", color: "#475569", border: "#E2E8F0" };
 
   return (
     <header
       style={{
         display: "flex",
-        flexWrap: "wrap",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: "12px",
-        padding: "10px 16px",
+        flexDirection: "column",
         background: "var(--bg-panel)",
         borderBottom: "1px solid var(--border-subtle)",
+        boxShadow: "var(--shadow-sm)",
+        zIndex: 10,
       }}
     >
-      {/* Left: Brand & live telemetry clock */}
-      <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+      {/* Top Row: Brand, Status, Clock, Scenario */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "12px",
+          padding: "9px 18px",
+          borderBottom: "1px solid var(--border-subtle)",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
+            <div
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: "7px",
+                background: "var(--accent-primary)",
+                color: "#FFFFFF",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontWeight: 800,
+                fontSize: "13px",
+                letterSpacing: "-0.02em",
+              }}
+            >
+              WM
+            </div>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span style={{ fontWeight: 700, fontSize: "14px", color: "var(--text-primary)" }}>
+                  WarehouseMind
+                </span>
+                <span
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 600,
+                    color: "var(--text-muted)",
+                    padding: "1px 7px",
+                    borderRadius: "999px",
+                    background: "var(--bg-elevated)",
+                    border: "1px solid var(--border-subtle)",
+                  }}
+                >
+                  3D Digital Twin
+                </span>
+              </div>
+            </div>
+          </div>
+
           <div
             style={{
-              width: 10,
-              height: 10,
-              borderRadius: 2,
-              background: "var(--accent-cyan)",
-              boxShadow: "0 0 10px rgba(34, 211, 238, 0.7)",
-            }}
-          />
-          <span style={{ fontWeight: 700, fontSize: "14px", letterSpacing: "0.06em" }}>
-            WAREHOUSEMIND
-          </span>
-          <span
-            style={{
-              fontSize: "11px",
-              color: "var(--text-muted)",
-              borderLeft: "1px solid var(--border-subtle)",
-              paddingLeft: "8px",
+              display: "flex",
+              alignItems: "center",
+              gap: "10px",
+              padding: "4px 10px",
+              borderRadius: "7px",
+              background: "var(--bg-subtle)",
+              border: "1px solid var(--border-subtle)",
+              fontSize: "12px",
             }}
           >
-            3D DIGITAL TWIN
-          </span>
-        </div>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: "50%",
+                  backgroundColor: wsBadgeColor,
+                }}
+              />
+              <span
+                style={{
+                  color: "var(--text-muted)",
+                  textTransform: "uppercase",
+                  fontSize: "10.5px",
+                  fontWeight: 600,
+                }}
+              >
+                {connectionStatus}
+              </span>
+            </span>
 
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "10px",
-            padding: "4px 10px",
-            borderRadius: "6px",
-            background: "var(--bg-elevated)",
-            border: "1px solid var(--border-subtle)",
-            fontSize: "12px",
-          }}
-        >
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span style={{ color: "var(--border-strong)" }}>|</span>
+
             <span
               style={{
-                width: 7,
-                height: 7,
-                borderRadius: "50%",
-                backgroundColor: wsBadgeColor,
+                fontSize: "10.5px",
+                fontWeight: 700,
+                padding: "2px 8px",
+                borderRadius: "999px",
+                background: runStatusStyle.bg,
+                color: runStatusStyle.color,
+                border: `1px solid ${runStatusStyle.border}`,
               }}
-            />
-            <span style={{ color: "var(--text-secondary)", textTransform: "uppercase", fontSize: "10px" }}>
-              {connectionStatus}
+            >
+              {runState.toUpperCase()}
             </span>
-          </span>
-          <span style={{ color: "var(--border-strong)" }}>|</span>
-          <span className="mono" style={{ color: "var(--text-primary)" }}>
-            T={timestep} ({simTimeSeconds.toFixed(1)}s)
-          </span>
+
+            <span style={{ color: "var(--border-strong)" }}>|</span>
+
+            <span className="mono" style={{ color: "var(--text-primary)", fontWeight: 600 }}>
+              T={timestep} ({simTimeSeconds.toFixed(1)}s)
+            </span>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
+          <span style={{ color: "var(--text-muted)", fontWeight: 500 }}>Scenario:</span>
           <span
             style={{
-              fontSize: "10px",
+              padding: "4px 10px",
+              borderRadius: "6px",
+              background: "#EFF6FF",
+              border: "1px solid #BFDBFE",
+              color: "#1D4ED8",
               fontWeight: 600,
-              padding: "2px 6px",
-              borderRadius: "4px",
-              background: isRunning
-                ? "rgba(16, 185, 129, 0.16)"
-                : isPaused
-                  ? "rgba(245, 158, 11, 0.16)"
-                  : "rgba(148, 163, 184, 0.14)",
-              color: isRunning
-                ? "#34d399"
-                : isPaused
-                  ? "#fbbf24"
-                  : "#94a3b8",
+              fontSize: "11.5px",
             }}
           >
-            {runState.toUpperCase()}
+            {activeScenario || "Default Fulfillment"}
           </span>
         </div>
       </div>
 
-      {/* Center & Right: Simulation controls */}
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
-        {!isRunning ? (
-          <ControlButton
-            accent="emerald"
-            icon={<Play size={14} />}
-            label={isPaused ? "Resume" : "Start"}
-            onClick={isPaused ? onResume : onStart}
+      {/* Bottom Toolbar Row: Sim Controls, Dispatch, Viewport Layers & Camera Presets */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "8px",
+          padding: "8px 18px",
+          background: "var(--bg-subtle)",
+        }}
+      >
+        {/* Playback & Speed & Dispatch */}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" }}>
+          {!isRunning ? (
+            <ToolbarButton
+              tone="primary"
+              icon={<Play size={14} />}
+              label={isPaused ? "Resume" : "Start"}
+              onClick={isPaused ? onResume : onStart}
+              disabled={isBusy}
+            />
+          ) : (
+            <ToolbarButton
+              tone="warning"
+              icon={<Pause size={14} />}
+              label="Pause"
+              onClick={onPause}
+              disabled={isBusy}
+            />
+          )}
+
+          <ToolbarButton
+            icon={<StepForward size={14} />}
+            label="Step"
+            onClick={onStep}
+            disabled={isBusy || isRunning}
+            title="Advance 1 deterministic timestep"
+          />
+
+          <ToolbarButton
+            icon={<RotateCcw size={14} />}
+            label="Reset"
+            onClick={onReset}
             disabled={isBusy}
           />
-        ) : (
-          <ControlButton
-            accent="amber"
-            icon={<Pause size={14} />}
-            label="Pause"
-            onClick={onPause}
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "4px 10px",
+              borderRadius: "7px",
+              background: "var(--bg-panel)",
+              border: "1px solid var(--border-subtle)",
+              fontSize: "12px",
+            }}
+          >
+            <span style={{ color: "var(--text-muted)", fontSize: "11px", fontWeight: 600 }}>
+              Speed
+            </span>
+            <input
+              type="range"
+              min={1}
+              max={25}
+              step={1}
+              value={Math.round(speedHz)}
+              onChange={(e) => onSpeedChange(Number(e.target.value))}
+              style={{ width: 72, accentColor: "#2563EB", cursor: "pointer" }}
+            />
+            <span
+              className="mono"
+              style={{ minWidth: 36, textAlign: "right", color: "#2563EB", fontWeight: 700 }}
+            >
+              {speedHz.toFixed(0)}Hz
+            </span>
+          </div>
+
+          <ToolbarDivider />
+
+          <ToolbarButton
+            tone="subtle-blue"
+            icon={<Bot size={14} />}
+            label="Spawn Robot"
+            onClick={onSpawnRobot}
             disabled={isBusy}
           />
-        )}
 
-        <ControlButton
-          icon={<StepForward size={14} />}
-          label="Step"
-          onClick={onStep}
-          disabled={isBusy || isRunning}
-          title="Advance 1 simulation timestep"
-        />
-
-        <ControlButton
-          icon={<RotateCcw size={14} />}
-          label="Reset"
-          onClick={onReset}
-          disabled={isBusy}
-        />
-
-        {/* Simulation speed control */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            padding: "5px 10px",
-            borderRadius: "6px",
-            background: "var(--bg-elevated)",
-            border: "1px solid var(--border-subtle)",
-            fontSize: "12px",
-          }}
-        >
-          <span style={{ color: "var(--text-secondary)", fontSize: "11px" }}>Speed</span>
-          <input
-            type="range"
-            min={1}
-            max={25}
-            step={1}
-            value={Math.round(speedHz)}
-            onChange={(e) => onSpeedChange(Number(e.target.value))}
-            style={{ width: 76, accentColor: "#22d3ee", cursor: "pointer" }}
+          <ToolbarButton
+            tone="subtle-green"
+            icon={<PackagePlus size={14} />}
+            label="Generate Order"
+            onClick={onGenerateOrder}
+            disabled={isBusy}
           />
-          <span className="mono" style={{ minWidth: 38, textAlign: "right", color: "#22d3ee" }}>
-            {speedHz.toFixed(0)}Hz
-          </span>
+
+          <ToolbarButton
+            active={interactionMode === "obstacle"}
+            tone={interactionMode === "obstacle" ? "warning" : undefined}
+            icon={<ShieldAlert size={14} />}
+            label={interactionMode === "obstacle" ? "Add Obstacle: ON" : "Add Obstacle"}
+            onClick={() =>
+              onChangeInteractionMode(interactionMode === "obstacle" ? "inspect" : "obstacle")
+            }
+            title="Click warehouse floor cells to place or remove dynamic obstacles"
+          />
         </div>
 
-        <Divider />
+        {/* Camera Presets & Visualization Layers */}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" }}>
+          <span style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-muted)" }}>
+            Layers:
+          </span>
 
-        <ControlButton
-          accent="cyan"
-          icon={<Bot size={14} />}
-          label="Spawn Robot"
-          onClick={onSpawnRobot}
-          disabled={isBusy}
-        />
+          <ToolbarButton
+            active={layers.paths}
+            icon={<Route size={13} />}
+            label="Paths"
+            onClick={() => onToggleLayer("paths")}
+            title="Toggle planned & active AMR routes"
+          />
+          <ToolbarButton
+            active={layers.grid}
+            icon={<Grid size={13} />}
+            label="Grid"
+            onClick={() => onToggleLayer("grid")}
+            title="Toggle warehouse floor grid"
+          />
+          <ToolbarButton
+            active={layers.zones}
+            icon={<MapPin size={13} />}
+            label="Zones"
+            onClick={() => onToggleLayer("zones")}
+            title="Toggle pickup, drop-off, and charging bay zones"
+          />
+          <ToolbarButton
+            active={layers.shelves}
+            icon={<Box size={13} />}
+            label="Racks"
+            onClick={() => onToggleLayer("shelves")}
+            title="Toggle 3D pallet racking bays"
+          />
+          <ToolbarButton
+            active={layers.congestion}
+            icon={<Flame size={13} />}
+            label="Traffic"
+            onClick={() => onToggleLayer("congestion")}
+            title="Toggle congestion hotspot overlays"
+          />
+          <ToolbarButton
+            active={layers.labels}
+            icon={<Tag size={13} />}
+            label="IDs"
+            onClick={() => onToggleLayer("labels")}
+            title="Toggle floating AMR labels"
+          />
 
-        <ControlButton
-          accent="cyan"
-          icon={<PackagePlus size={14} />}
-          label="Generate Order"
-          onClick={onGenerateOrder}
-          disabled={isBusy}
-        />
+          <ToolbarDivider />
 
-        <Divider />
-
-        <ControlButton
-          active={showAllPaths}
-          icon={<Route size={14} />}
-          label="Paths"
-          onClick={onTogglePaths}
-          title="Toggle planned routes for all robots"
-        />
-
-        <ControlButton
-          active={showGrid}
-          icon={<Grid size={14} />}
-          label="Grid"
-          onClick={onToggleGrid}
-          title="Toggle warehouse floor grid"
-        />
-
-        <ControlButton
-          active={interactionMode === "obstacle"}
-          icon={<Layers size={14} />}
-          label={interactionMode === "obstacle" ? "Obstacle Click: ON" : "Obstacle Mode"}
-          onClick={() =>
-            onChangeInteractionMode(interactionMode === "obstacle" ? "inspect" : "obstacle")
-          }
-          title="Click floor cells in 3D to place/remove dynamic temporary obstacles"
-        />
-
-        <ControlButton
-          icon={<Camera size={14} />}
-          label="Reset Camera"
-          onClick={onCameraReset}
-        />
+          <ToolbarButton
+            active={cameraPreset === "isometric"}
+            icon={<Compass size={13} />}
+            label="Isometric"
+            onClick={() => onCameraPreset("isometric")}
+            title="Switch to elevated 3/4 isometric camera"
+          />
+          <ToolbarButton
+            active={cameraPreset === "topdown"}
+            icon={<Layers size={13} />}
+            label="Top-Down"
+            onClick={() => onCameraPreset("topdown")}
+            title="Switch to overhead floorplan camera"
+          />
+          <ToolbarButton
+            icon={<Eye size={13} />}
+            label="Reset Camera"
+            onClick={onCameraReset}
+          />
+        </div>
       </div>
     </header>
   );
 }
 
-function Divider() {
+function ToolbarDivider() {
   return (
     <div
       style={{
@@ -294,45 +423,49 @@ function Divider() {
   );
 }
 
-interface ControlButtonProps {
+interface ToolbarButtonProps {
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
   disabled?: boolean;
   active?: boolean;
-  accent?: "cyan" | "emerald" | "amber";
+  tone?: "primary" | "warning" | "subtle-blue" | "subtle-green";
   title?: string;
 }
 
-function ControlButton({
+function ToolbarButton({
   icon,
   label,
   onClick,
   disabled,
   active,
-  accent,
+  tone,
   title,
-}: ControlButtonProps) {
-  let borderColor = "var(--border-subtle)";
-  let bg = "var(--bg-elevated)";
+}: ToolbarButtonProps) {
+  let bg = "#FFFFFF";
+  let border = "var(--border-subtle)";
   let color = "var(--text-primary)";
 
-  if (accent === "emerald") {
-    bg = "rgba(16, 185, 129, 0.16)";
-    borderColor = "rgba(16, 185, 129, 0.45)";
-    color = "#34d399";
-  } else if (accent === "amber") {
-    bg = "rgba(245, 158, 11, 0.16)";
-    borderColor = "rgba(245, 158, 11, 0.45)";
-    color = "#fbbf24";
-  } else if (accent === "cyan") {
-    bg = "rgba(34, 211, 238, 0.12)";
-    borderColor = "rgba(34, 211, 238, 0.36)";
-    color = "#67e8f9";
+  if (tone === "primary") {
+    bg = "#2563EB";
+    border = "#1D4ED8";
+    color = "#FFFFFF";
+  } else if (tone === "warning") {
+    bg = "#FEF3C7";
+    border = "#F59E0B";
+    color = "#B45309";
+  } else if (tone === "subtle-blue") {
+    bg = "#EFF6FF";
+    border = "#BFDBFE";
+    color = "#1D4ED8";
+  } else if (tone === "subtle-green") {
+    bg = "#F0FDF4";
+    border = "#BBF7D0";
+    color = "#15803D";
   } else if (active) {
-    bg = "rgba(34, 211, 238, 0.16)";
-    borderColor = "rgba(34, 211, 238, 0.55)";
-    color = "#22d3ee";
+    bg = "#EFF6FF";
+    border = "#93C5FD";
+    color = "#1D4ED8";
   }
 
   return (
@@ -344,17 +477,19 @@ function ControlButton({
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: "6px",
-        padding: "6px 10px",
-        borderRadius: "6px",
-        border: `1px solid ${borderColor}`,
+        gap: "5px",
+        padding: "5px 10px",
+        borderRadius: "7px",
+        border: `1px solid ${border}`,
         background: bg,
         color,
         fontSize: "12px",
-        fontWeight: 500,
+        fontWeight: 600,
         cursor: disabled ? "not-allowed" : "pointer",
-        opacity: disabled ? 0.55 : 1,
+        opacity: disabled ? 0.52 : 1,
+        boxShadow: "0 1px 1px rgba(24, 34, 48, 0.04)",
         transition: "background 0.15s ease, border-color 0.15s ease",
+        whiteSpace: "nowrap",
       }}
     >
       {icon}
