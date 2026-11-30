@@ -3,10 +3,21 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { ThreeEvent } from "@react-three/fiber";
 import type { WarehouseState } from "../../types/simulation";
+import { EquipmentModel } from "./models/EquipmentModel";
+import { ShelfModel } from "./models/ShelfModel";
+
+export interface SceneLayers {
+  grid: boolean;
+  paths: boolean;
+  zones: boolean;
+  shelves: boolean;
+  congestion: boolean;
+  labels: boolean;
+}
 
 interface WarehouseEnvironmentProps {
   warehouse: WarehouseState;
-  showGrid: boolean;
+  layers: SceneLayers;
   interactionMode: "inspect" | "obstacle" | "spawn";
   onCellClick?: (x: number, y: number, cellChar: string) => void;
   onBackgroundClick?: () => void;
@@ -32,9 +43,20 @@ interface ZoneBounds {
   maxY: number;
 }
 
-function computeZoneBoxes(coords: [number, number][], idPrefix: string, label: string, color: string): ZoneBounds[] {
+interface RackBayDescriptor {
+  id: string;
+  position: [number, number, number];
+  cellSpan: number;
+  rotationY: number;
+}
+
+function computeZoneBoxes(
+  coords: [number, number][],
+  idPrefix: string,
+  label: string,
+  color: string
+): ZoneBounds[] {
   if (coords.length === 0) return [];
-  // Group nearby coordinates into local cluster zones (Manhattan distance <= 6)
   const visited = new Set<number>();
   const zones: ZoneBounds[] = [];
 
@@ -52,7 +74,7 @@ function computeZoneBoxes(coords: [number, number][], idPrefix: string, label: s
       for (let j = 0; j < coords.length; j += 1) {
         if (visited.has(j)) continue;
         const [nx, ny] = coords[j];
-        if (Math.abs(cx - nx) + Math.abs(cy - ny) <= 6) {
+        if (Math.abs(cx - nx) + Math.abs(cy - ny) <= 5) {
           visited.add(j);
           queue.push(coords[j]);
           minX = Math.min(minX, nx);
@@ -76,9 +98,67 @@ function computeZoneBoxes(coords: [number, number][], idPrefix: string, label: s
   return zones;
 }
 
+/**
+ * Groups adjacent `'S'` cells into compact 1-3 cell bays so `pallet-racking-bay.glb` preserves
+ * realistic 3D proportions while remaining strictly confined inside shelf cell boundaries.
+ */
+function buildRackBays(rows: string[], width: number, height: number): RackBayDescriptor[] {
+  const consumed = Array.from({ length: height }, () => Array<boolean>(width).fill(false));
+  const bays: RackBayDescriptor[] = [];
+
+  const isShelf = (x: number, y: number) =>
+    y >= 0 && y < height && x >= 0 && x < width && (rows[y]?.[x] ?? ".") === "S" && !consumed[y][x];
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (!isShelf(x, y)) continue;
+
+      // Prefer horizontal run when shelf has an adjacent horizontal shelf neighbor
+      if (isShelf(x + 1, y)) {
+        let span = 1;
+        while (span < 3 && isShelf(x + span, y)) {
+          span += 1;
+        }
+        for (let k = 0; k < span; k += 1) consumed[y][x + k] = true;
+        const centerX = x + (span - 1) / 2;
+        bays.push({
+          id: `rack-h-${x}-${y}-${span}`,
+          position: gridToWorld(centerX, y, width, height, 0),
+          cellSpan: span,
+          rotationY: 0,
+        });
+      } else if (isShelf(x, y + 1)) {
+        // Vertical aisle rack: orient bay along Z axis
+        let span = 1;
+        while (span < 3 && isShelf(x, y + span)) {
+          span += 1;
+        }
+        for (let k = 0; k < span; k += 1) consumed[y + k][x] = true;
+        const centerY = y + (span - 1) / 2;
+        bays.push({
+          id: `rack-v-${x}-${y}-${span}`,
+          position: gridToWorld(x, centerY, width, height, 0),
+          cellSpan: span,
+          rotationY: Math.PI / 2,
+        });
+      } else {
+        consumed[y][x] = true;
+        bays.push({
+          id: `rack-s-${x}-${y}`,
+          position: gridToWorld(x, y, width, height, 0),
+          cellSpan: 1,
+          rotationY: 0,
+        });
+      }
+    }
+  }
+
+  return bays;
+}
+
 export function WarehouseEnvironment({
   warehouse,
-  showGrid,
+  layers,
   interactionMode,
   onCellClick,
   onBackgroundClick,
@@ -88,7 +168,6 @@ export function WarehouseEnvironment({
 
   const parsedCells = useMemo(() => {
     const walls: [number, number][] = [];
-    const shelves: [number, number][] = [];
     const pickups: [number, number][] = [];
     const dropOffs: [number, number][] = [];
     const chargers: [number, number][] = [];
@@ -101,15 +180,13 @@ export function WarehouseEnvironment({
       for (let x = 0; x < width; x += 1) {
         const ch = row[x] ?? ".";
         if (ch === "#") walls.push([x, y]);
-        else if (ch === "S") {
-          shelves.push([x, y]);
-          rowHasShelf = true;
-        } else if (ch === "P") pickups.push([x, y]);
+        else if (ch === "S") rowHasShelf = true;
+        else if (ch === "P") pickups.push([x, y]);
         else if (ch === "D") dropOffs.push([x, y]);
         else if (ch === "C") chargers.push([x, y]);
         else if (ch === "X") obstacles.push([x, y]);
       }
-      // Mark main horizontal transit aisles adjacent to shelf blocks
+
       if (!rowHasShelf && y > 0 && y < height - 1) {
         const prevHasShelf = (rows[y - 1] ?? "").includes("S");
         const nextHasShelf = (rows[y + 1] ?? "").includes("S");
@@ -123,24 +200,54 @@ export function WarehouseEnvironment({
       }
     }
 
+    const rackBays = buildRackBays(rows, width, height);
     const zones: ZoneBounds[] = [
-      ...computeZoneBoxes(pickups, "pickup", "PICKUP", "#10b981"),
-      ...computeZoneBoxes(dropOffs, "dropoff", "DROPOFF", "#22d3ee"),
-      ...computeZoneBoxes(chargers, "charger", "CHARGING", "#f59e0b"),
+      ...computeZoneBoxes(pickups, "pickup", "PICKUP", "#16A34A"),
+      ...computeZoneBoxes(dropOffs, "dropoff", "DROPOFF", "#2563EB"),
+      ...computeZoneBoxes(chargers, "charger", "CHARGING", "#F59E0B"),
     ];
 
-    return { walls, shelves, pickups, dropOffs, chargers, obstacles, aisleStripes, zones };
+    // Place non-obstructing dispatch conveyors along the exterior apron outside drop-off zones
+    const conveyorZones = zones.filter((z) => z.id.startsWith("dropoff"));
+    const apronConveyors: { id: string; pos: [number, number, number]; rotY: number }[] =
+      conveyorZones.map((zone, idx) => {
+        const cx = (zone.minX + zone.maxX) / 2;
+        const nearBottom = zone.maxY >= height / 2;
+        const apronZ = nearBottom ? height - 0.15 : -0.85;
+        return {
+          id: `apron-conveyor-${idx}`,
+          pos: gridToWorld(cx, apronZ, width, height, 0),
+          rotY: 0,
+        };
+      });
+
+    // Place staging pallet crates along rear perimeter apron
+    const stagingCrates: { id: string; pos: [number, number, number]; rotY: number }[] = [
+      { id: "apron-crate-1", pos: gridToWorld(1.5, -0.95, width, height, 0), rotY: 0.12 },
+      { id: "apron-crate-2", pos: gridToWorld(width - 2.5, -0.95, width, height, 0), rotY: -0.2 },
+    ];
+
+    return {
+      walls,
+      pickups,
+      dropOffs,
+      chargers,
+      obstacles,
+      aisleStripes,
+      rackBays,
+      zones,
+      apronConveyors,
+      stagingCrates,
+    };
   }, [height, rows, width]);
 
   const wallRef = useRef<THREE.InstancedMesh>(null);
-  const shelfFrameRef = useRef<THREE.InstancedMesh>(null);
-  const shelfTopBoxRef = useRef<THREE.InstancedMesh>(null);
-  const shelfMidBoxRef = useRef<THREE.InstancedMesh>(null);
+  const wallCapRef = useRef<THREE.InstancedMesh>(null);
   const pickupRef = useRef<THREE.InstancedMesh>(null);
   const dropOffRef = useRef<THREE.InstancedMesh>(null);
   const chargerPadRef = useRef<THREE.InstancedMesh>(null);
-  const chargerPylonRef = useRef<THREE.InstancedMesh>(null);
-  const obstacleRef = useRef<THREE.InstancedMesh>(null);
+  const obstacleBaseRef = useRef<THREE.InstancedMesh>(null);
+  const obstaclePostRef = useRef<THREE.InstancedMesh>(null);
   const aisleRef = useRef<THREE.InstancedMesh>(null);
   const congestionRef = useRef<THREE.InstancedMesh>(null);
 
@@ -164,22 +271,20 @@ export function WarehouseEnvironment({
       mesh.instanceMatrix.needsUpdate = true;
     };
 
-    applyInstances(wallRef.current, parsedCells.walls, 0.65);
-    applyInstances(shelfFrameRef.current, parsedCells.shelves, 0.9);
-    applyInstances(shelfMidBoxRef.current, parsedCells.shelves, 0.55);
-    applyInstances(shelfTopBoxRef.current, parsedCells.shelves, 1.32);
-    applyInstances(pickupRef.current, parsedCells.pickups, 0.025);
-    applyInstances(dropOffRef.current, parsedCells.dropOffs, 0.025);
-    applyInstances(chargerPadRef.current, parsedCells.chargers, 0.025);
-    applyInstances(chargerPylonRef.current, parsedCells.chargers, 0.28);
-    applyInstances(obstacleRef.current, parsedCells.obstacles, 0.25);
-    applyInstances(aisleRef.current, parsedCells.aisleStripes, 0.009);
+    applyInstances(wallRef.current, parsedCells.walls, 0.56);
+    applyInstances(wallCapRef.current, parsedCells.walls, 1.15);
+    applyInstances(pickupRef.current, parsedCells.pickups, 0.018);
+    applyInstances(dropOffRef.current, parsedCells.dropOffs, 0.018);
+    applyInstances(chargerPadRef.current, parsedCells.chargers, 0.018);
+    applyInstances(obstacleBaseRef.current, parsedCells.obstacles, 0.06);
+    applyInstances(obstaclePostRef.current, parsedCells.obstacles, 0.34);
+    applyInstances(aisleRef.current, parsedCells.aisleStripes, 0.008);
 
     const congestedCoords: [number, number][] = (warehouse.congested_cells ?? []).map((c) => [
       c.position.x,
       c.position.y,
     ]);
-    applyInstances(congestionRef.current, congestedCoords, 0.02);
+    applyInstances(congestionRef.current, congestedCoords, 0.022);
   }, [height, parsedCells, warehouse.congested_cells, width]);
 
   const handleFloorClick = (event: ThreeEvent<MouseEvent>) => {
@@ -201,189 +306,180 @@ export function WarehouseEnvironment({
 
   return (
     <group key={`${width}x${height}`}>
-      {/* Main industrial warehouse concrete slab */}
+      {/* Exterior warehouse facility concrete apron */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0, 0]}
+        position={[0, -0.005, 0]}
         receiveShadow
         onClick={handleFloorClick}
       >
-        <planeGeometry args={[width + 2, height + 2]} />
-        <meshStandardMaterial color="#0e141d" roughness={0.9} metalness={0.12} />
+        <planeGeometry args={[width + 5, height + 5]} />
+        <meshStandardMaterial color="#D8E0EB" roughness={0.92} metalness={0.04} />
       </mesh>
 
-      {/* Subtle inner operational deck plate */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
-        <planeGeometry args={[width, height]} />
-        <meshStandardMaterial color="#121a26" roughness={0.85} metalness={0.15} />
-      </mesh>
-
-      {/* Painted transit aisle lane markings */}
-      <instancedMesh
-        ref={aisleRef}
-        args={[undefined, undefined, maxCells]}
+      {/* Main interior light-grey industrial epoxy concrete slab */}
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.003, 0]}
         receiveShadow
+        onClick={handleFloorClick}
       >
-        <boxGeometry args={[0.92, 0.004, 0.28]} />
-        <meshStandardMaterial color="#1c2738" roughness={0.8} metalness={0.1} />
+        <planeGeometry args={[width, height]} />
+        <meshStandardMaterial color="#EDF1F7" roughness={0.78} metalness={0.06} />
+      </mesh>
+
+      {/* Safety perimeter floor stripe around operational floor */}
+      <Line
+        points={[
+          [-width / 2 + 0.55, 0.014, -height / 2 + 0.55],
+          [width / 2 - 0.55, 0.014, -height / 2 + 0.55],
+          [width / 2 - 0.55, 0.014, height / 2 - 0.55],
+          [-width / 2 + 0.55, 0.014, height / 2 - 0.55],
+          [-width / 2 + 0.55, 0.014, -height / 2 + 0.55],
+        ]}
+        color="#F59E0B"
+        lineWidth={1.6}
+        transparent
+        opacity={0.75}
+      />
+
+      {/* Clean horizontal aisle transit lane markings */}
+      <instancedMesh ref={aisleRef} args={[undefined, undefined, maxCells]} receiveShadow>
+        <boxGeometry args={[0.92, 0.004, 0.24]} />
+        <meshStandardMaterial color="#DDE5EF" roughness={0.85} metalness={0.05} />
       </instancedMesh>
 
-      {/* Zone perimeter outlines */}
-      {parsedCells.zones.map((zone) => {
-        const [x0, , z0] = gridToWorld(zone.minX - 0.48, zone.minY - 0.48, width, height, 0.03);
-        const [x1, , z1] = gridToWorld(zone.maxX + 0.48, zone.maxY + 0.48, width, height, 0.03);
-        const borderPts: [number, number, number][] = [
-          [x0, 0.03, z0],
-          [x1, 0.03, z0],
-          [x1, 0.03, z1],
-          [x0, 0.03, z1],
-          [x0, 0.03, z0],
-        ];
-        return (
-          <Line
-            key={zone.id}
-            points={borderPts}
-            color={zone.color}
-            lineWidth={1.5}
-            transparent
-            opacity={0.65}
-          />
-        );
-      })}
-
-      {/* Toggleable cell grid */}
-      {showGrid && (
+      {/* Optional structural grid overlay */}
+      {layers.grid && (
         <gridHelper
-          args={[gridSize, gridSize, "#2a3b52", "#1b2636"]}
-          position={[0, 0.015, 0]}
+          args={[gridSize, gridSize, "#CBD5E1", "#E2E8F0"]}
+          position={[0, 0.012, 0]}
         />
       )}
 
-      {/* Perimeter & interior structural walls */}
+      {/* Architectural perimeter concrete walls + steel coping cap */}
       <instancedMesh
         ref={wallRef}
         args={[undefined, undefined, maxCells]}
         castShadow
         receiveShadow
       >
-        <boxGeometry args={[0.96, 1.3, 0.96]} />
-        <meshStandardMaterial color="#273244" roughness={0.7} metalness={0.35} />
+        <boxGeometry args={[0.96, 1.12, 0.96]} />
+        <meshStandardMaterial color="#CBD5E1" roughness={0.78} metalness={0.1} />
+      </instancedMesh>
+      <instancedMesh ref={wallCapRef} args={[undefined, undefined, maxCells]} receiveShadow>
+        <boxGeometry args={[0.99, 0.08, 0.99]} />
+        <meshStandardMaterial color="#64748B" roughness={0.5} metalness={0.35} />
       </instancedMesh>
 
-      {/* Industrial storage racks & pallet cargo */}
-      <instancedMesh
-        ref={shelfFrameRef}
-        args={[undefined, undefined, maxCells]}
-        castShadow
-        receiveShadow
-      >
-        <boxGeometry args={[0.88, 1.8, 0.88]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.6} metalness={0.5} />
-      </instancedMesh>
-      <instancedMesh
-        ref={shelfMidBoxRef}
-        args={[undefined, undefined, maxCells]}
-        castShadow
-      >
-        <boxGeometry args={[0.92, 0.14, 0.92]} />
-        <meshStandardMaterial color="#b45309" roughness={0.5} metalness={0.45} />
-      </instancedMesh>
-      <instancedMesh
-        ref={shelfTopBoxRef}
-        args={[undefined, undefined, maxCells]}
-        castShadow
-      >
-        <boxGeometry args={[0.72, 0.42, 0.72]} />
-        <meshStandardMaterial color="#475569" roughness={0.65} metalness={0.2} />
-      </instancedMesh>
+      {/* High-detail 3D GLB pallet racking bays across `'S'` shelf cells */}
+      {layers.shelves &&
+        parsedCells.rackBays.map((bay) => (
+          <ShelfModel
+            key={bay.id}
+            position={bay.position}
+            cellSpan={bay.cellSpan}
+            rotationY={bay.rotationY}
+          />
+        ))}
 
-      {/* Pickup stations (Emerald loading zone) */}
+      {/* Zone perimeter outlines & floor dock pads (Pickup=Green, Dropoff=Blue, Charging=Amber) */}
+      {layers.zones &&
+        parsedCells.zones.map((zone) => {
+          const [x0, , z0] = gridToWorld(zone.minX - 0.48, zone.minY - 0.48, width, height, 0.024);
+          const [x1, , z1] = gridToWorld(zone.maxX + 0.48, zone.maxY + 0.48, width, height, 0.024);
+          const borderPts: [number, number, number][] = [
+            [x0, 0.024, z0],
+            [x1, 0.024, z0],
+            [x1, 0.024, z1],
+            [x0, 0.024, z1],
+            [x0, 0.024, z0],
+          ];
+          return (
+            <Line
+              key={zone.id}
+              points={borderPts}
+              color={zone.color}
+              lineWidth={2}
+              transparent
+              opacity={0.8}
+            />
+          );
+        })}
+
+      {/* Pickup floor stations */}
       <instancedMesh
         ref={pickupRef}
         args={[undefined, undefined, maxCells]}
         receiveShadow
+        visible={layers.zones}
       >
-        <boxGeometry args={[0.88, 0.04, 0.88]} />
-        <meshStandardMaterial
-          color="#065f46"
-          emissive="#10b981"
-          emissiveIntensity={0.45}
-          roughness={0.4}
-        />
+        <boxGeometry args={[0.88, 0.028, 0.88]} />
+        <meshStandardMaterial color="#BBF7D0" roughness={0.55} metalness={0.05} />
       </instancedMesh>
 
-      {/* Drop-off stations (Cyan dispatch zone) */}
+      {/* Drop-off floor stations */}
       <instancedMesh
         ref={dropOffRef}
         args={[undefined, undefined, maxCells]}
         receiveShadow
+        visible={layers.zones}
       >
-        <boxGeometry args={[0.88, 0.04, 0.88]} />
-        <meshStandardMaterial
-          color="#0c4a6e"
-          emissive="#22d3ee"
-          emissiveIntensity={0.45}
-          roughness={0.4}
-        />
+        <boxGeometry args={[0.88, 0.028, 0.88]} />
+        <meshStandardMaterial color="#BFDBFE" roughness={0.55} metalness={0.05} />
       </instancedMesh>
 
-      {/* Charging stations (Amber inductive pad + pylon) */}
+      {/* Inductive charging floor pads + compact edge charging pedestals */}
       <instancedMesh
         ref={chargerPadRef}
         args={[undefined, undefined, maxCells]}
         receiveShadow
+        visible={layers.zones}
       >
-        <boxGeometry args={[0.86, 0.04, 0.86]} />
-        <meshStandardMaterial
-          color="#78350f"
-          emissive="#f59e0b"
-          emissiveIntensity={0.55}
-          roughness={0.35}
-        />
-      </instancedMesh>
-      <instancedMesh
-        ref={chargerPylonRef}
-        args={[undefined, undefined, maxCells]}
-        castShadow
-      >
-        <cylinderGeometry args={[0.09, 0.12, 0.52, 12]} />
-        <meshStandardMaterial
-          color="#f59e0b"
-          emissive="#d97706"
-          emissiveIntensity={0.35}
-          metalness={0.6}
-          roughness={0.3}
-        />
+        <boxGeometry args={[0.86, 0.028, 0.86]} />
+        <meshStandardMaterial color="#FDE68A" roughness={0.48} metalness={0.08} />
       </instancedMesh>
 
-      {/* Temporary dynamic obstacles (Hazard barriers) */}
-      <instancedMesh
-        ref={obstacleRef}
-        args={[undefined, undefined, maxCells]}
-        castShadow
-      >
-        <boxGeometry args={[0.74, 0.5, 0.74]} />
-        <meshStandardMaterial
-          color="#991b1b"
-          emissive="#ef4444"
-          emissiveIntensity={0.35}
-          roughness={0.5}
+      {layers.zones &&
+        parsedCells.chargers.map(([cx, cy], idx) => (
+          <EquipmentModel
+            key={`charger-unit-${idx}`}
+            kind="charger"
+            position={gridToWorld(cx, cy, width, height, 0)}
+          />
+        ))}
+
+      {/* Non-obstructing facility conveyors & perimeter pallet props outside navigable floor */}
+      {parsedCells.apronConveyors.map((conv) => (
+        <EquipmentModel key={conv.id} kind="conveyor" position={conv.pos} rotationY={conv.rotY} />
+      ))}
+      {parsedCells.stagingCrates.map((crate) => (
+        <EquipmentModel
+          key={crate.id}
+          kind="pallet_crate"
+          position={crate.pos}
+          rotationY={crate.rotY}
         />
+      ))}
+
+      {/* Dynamic temporary hazard obstacles (Base + warning bollard) */}
+      <instancedMesh ref={obstacleBaseRef} args={[undefined, undefined, maxCells]} castShadow>
+        <boxGeometry args={[0.76, 0.12, 0.76]} />
+        <meshStandardMaterial color="#F59E0B" roughness={0.45} metalness={0.15} />
+      </instancedMesh>
+      <instancedMesh ref={obstaclePostRef} args={[undefined, undefined, maxCells]} castShadow>
+        <cylinderGeometry args={[0.14, 0.22, 0.52, 16]} />
+        <meshStandardMaterial color="#DC2626" roughness={0.4} metalness={0.12} />
       </instancedMesh>
 
-      {/* Live cell traffic congestion hotspots */}
+      {/* Congestion traffic hotspot floor overlay */}
       <instancedMesh
         ref={congestionRef}
         args={[undefined, undefined, maxCells]}
+        visible={layers.congestion}
       >
-        <boxGeometry args={[0.92, 0.02, 0.92]} />
-        <meshStandardMaterial
-          color="#f59e0b"
-          emissive="#ef4444"
-          emissiveIntensity={0.7}
-          transparent
-          opacity={0.48}
-        />
+        <boxGeometry args={[0.92, 0.018, 0.92]} />
+        <meshStandardMaterial color="#F59E0B" transparent opacity={0.42} roughness={0.5} />
       </instancedMesh>
     </group>
   );

@@ -1,19 +1,28 @@
 :root {
-  color-scheme: dark;
-  --bg-canvas: #090d13;
-  --bg-panel: #101620;
-  --bg-elevated: #161f2d;
-  --bg-hover: #1d293b;
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.28);
-  --text-primary: #e6edf7;
-  --text-secondary: #94a3b8;
+  color-scheme: light;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  line-height: 1.4;
+  font-weight: 400;
+
+  --bg-canvas: #f5f7fa;
+  --bg-panel: #ffffff;
+  --bg-subtle: #f8fafc;
+  --bg-elevated: #f1f5f9;
+
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --text-primary: #182230;
+  --text-secondary: #475569;
   --text-muted: #64748b;
-  --accent-cyan: #22d3ee;
-  --accent-emerald: #10b981;
-  --accent-amber: #f59e0b;
-  --accent-crimson: #ef4444;
-  --accent-blue: #3b82f6;
+
+  --accent-primary: #2563eb;
+  --accent-success: #16a34a;
+  --accent-warning: #f59e0b;
+  --accent-danger: #dc2626;
+
+  --shadow-sm: 0 1px 2px rgba(24, 34, 48, 0.05);
+  --shadow-md: 0 4px 12px rgba(24, 34, 48, 0.08);
 }
 
 * {
@@ -30,44 +39,49 @@ body,
   overflow: hidden;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
 }
 
 .mono {
   font-family: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
-  font-variant-numeric: tabular-nums;
 }
 
-/* Subtle industrial scrollbars */
+.app-main-grid {
+  display: grid;
+  grid-template-columns: 3fr minmax(320px, 1fr);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 1080px) {
+  .app-main-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(420px, 56vh) 1fr;
+    overflow-y: auto;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-panel);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.24);
-  border-radius: 3px;
+  background: #cbd5e1;
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.4);
-}
-
-.app-main-grid {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-}
-
-@media (max-width: 960px) {
-  .app-main-grid {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(340px, 1.4fr) minmax(260px, 1fr);
-  }
+  background: #94a3b8;
 }

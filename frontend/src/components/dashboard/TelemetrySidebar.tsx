@@ -66,6 +66,7 @@ export function TelemetrySidebar({
         flexDirection: "column",
         background: "var(--bg-panel)",
         borderLeft: "1px solid var(--border-subtle)",
+        boxShadow: "-2px 0 10px rgba(24, 34, 48, 0.04)",
         minHeight: 0,
       }}
     >
