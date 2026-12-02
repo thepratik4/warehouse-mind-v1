@@ -42,17 +42,17 @@ export function AdvancedControlsPanel({
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: "9px",
-        fontSize: "11.5px",
-        padding: "2px 0",
+        gap: "10px",
+        fontSize: "12px",
       }}
     >
-      <ControlBlock title="Warehouse Scenario">
+      <ControlSection title="Warehouse scenario">
         <select
+          className="wm-select"
           value={state.active_scenario}
           disabled={isBusy}
           onChange={(e) => onLoadScenario(e.target.value)}
-          style={selectStyle}
+          style={{ width: "100%" }}
         >
           {!scenarios.includes(state.active_scenario) && (
             <option value={state.active_scenario}>{state.active_scenario}</option>
@@ -63,23 +63,30 @@ export function AdvancedControlsPanel({
             </option>
           ))}
         </select>
-      </ControlBlock>
+      </ControlSection>
 
-      <ControlBlock title={`Fleet Size (${state.robots.length} AMRs)`}>
-        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+      <ControlSection title={`Fleet size (${state.robots.length} AMRs)`}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "6px" }}>
           {[5, 10, 15, 20].map((size) => (
-            <ActionBtn
+            <button
               key={size}
-              active={state.robots.length === size}
-              label={`${size} AMRs`}
+              type="button"
+              className={`wm-btn wm-btn--compact ${
+                state.robots.length === size ? "wm-btn--active" : ""
+              }`}
               disabled={isBusy}
               onClick={() => onSetFleetSize(size)}
-            />
+            >
+              {size}
+            </button>
           ))}
         </div>
-      </ControlBlock>
+      </ControlSection>
 
-      <ControlBlock title={`Robot Speed (${state.robot_speed_multiplier.toFixed(1)} cells/s)`}>
+      <ControlSection
+        title="Travel speed"
+        rightLabel={`${state.robot_speed_multiplier.toFixed(1)} c/s`}
+      >
         <input
           type="range"
           min={0.5}
@@ -88,11 +95,14 @@ export function AdvancedControlsPanel({
           value={state.robot_speed_multiplier}
           disabled={isBusy}
           onChange={(e) => onSetFleetSpeed(Number(e.target.value))}
-          style={{ width: "100%", accentColor: "#2563EB", cursor: "pointer" }}
+          style={{ width: "100%", accentColor: "var(--p-accent)", cursor: "pointer" }}
         />
-      </ControlBlock>
+      </ControlSection>
 
-      <ControlBlock title={`Order Arrival Rate (${state.order_arrival_rate.toFixed(2)} / step)`}>
+      <ControlSection
+        title="Order arrival rate"
+        rightLabel={`${state.order_arrival_rate.toFixed(2)} / step`}
+      >
         <input
           type="range"
           min={0}
@@ -101,162 +111,135 @@ export function AdvancedControlsPanel({
           value={state.order_arrival_rate}
           disabled={isBusy}
           onChange={(e) => onSetArrivalRate(Number(e.target.value))}
-          style={{ width: "100%", accentColor: "#16A34A", marginBottom: 7, cursor: "pointer" }}
+          style={{
+            width: "100%",
+            accentColor: "var(--p-accent)",
+            marginBottom: "8px",
+            cursor: "pointer",
+          }}
         />
-        <ActionBtn
-          accent="crimson"
-          label="Dispatch Emergency Critical Order"
+        <button
+          type="button"
+          className="wm-btn wm-btn--compact wm-btn--danger"
           disabled={isBusy}
           onClick={onSpawnEmergencyOrder}
-        />
-      </ControlBlock>
+          style={{ width: "100%" }}
+        >
+          Dispatch emergency order
+        </button>
+      </ControlSection>
 
-      <ControlBlock title="Dynamic Obstacles & Aisle Control">
-        <div style={{ display: "flex", gap: "6px", marginBottom: 7 }}>
-          <ActionBtn
-            accent="amber"
-            label="+3 Random Obstacles"
+      <ControlSection title="Obstacles & aisle closures">
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", marginBottom: "8px" }}>
+          <button
+            type="button"
+            className="wm-btn wm-btn--compact wm-btn--warn"
             disabled={isBusy}
             onClick={() => onSpawnObstacles(3)}
-          />
-          <ActionBtn label="Clear All" disabled={isBusy} onClick={onClearObstacles} />
+          >
+            +3 Obstacles
+          </button>
+          <button
+            type="button"
+            className="wm-btn wm-btn--compact"
+            disabled={isBusy}
+            onClick={onClearObstacles}
+          >
+            Clear all
+          </button>
         </div>
 
         <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-          <span style={{ color: "var(--text-muted)", fontSize: "11px", fontWeight: 500 }}>
-            Row Y:
+          <span style={{ color: "var(--p-muted)", fontSize: "11.5px", whiteSpace: "nowrap" }}>
+            Row Y
           </span>
           <input
             type="number"
+            className="wm-input"
             min={1}
             max={maxRow}
             value={aisleRow}
             onChange={(e) => setAisleRow(Math.max(1, Math.min(maxRow, Number(e.target.value))))}
-            style={{
-              width: 52,
-              padding: "4px 6px",
-              borderRadius: "6px",
-              border: "1px solid var(--border-strong)",
-              background: "#FFFFFF",
-              color: "var(--text-primary)",
-            }}
+            style={{ width: 56, height: 28 }}
           />
-          <ActionBtn
-            accent="amber"
-            label="Disable Aisle"
+          <button
+            type="button"
+            className="wm-btn wm-btn--compact wm-btn--warn"
             disabled={isBusy}
             onClick={() => onDisableAisle(aisleRow)}
-          />
-          <ActionBtn label="Enable" disabled={isBusy} onClick={() => onEnableAisle(aisleRow)} />
+            style={{ flex: 1 }}
+          >
+            Block aisle
+          </button>
+          <button
+            type="button"
+            className="wm-btn wm-btn--compact"
+            disabled={isBusy}
+            onClick={() => onEnableAisle(aisleRow)}
+          >
+            Open
+          </button>
         </div>
-      </ControlBlock>
+      </ControlSection>
 
-      <ControlBlock title="Charging Station Fault Injection">
-        <div style={{ display: "flex", gap: "6px" }}>
-          <ActionBtn
-            accent="amber"
-            label="Block Charging Station"
+      <ControlSection title="Charging bay faults">
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
+          <button
+            type="button"
+            className="wm-btn wm-btn--compact wm-btn--warn"
             disabled={isBusy}
             onClick={onBlockCharger}
-          />
-          <ActionBtn
-            label="Unblock Chargers"
+          >
+            Block charger
+          </button>
+          <button
+            type="button"
+            className="wm-btn wm-btn--compact"
             disabled={isBusy}
             onClick={onUnblockChargers}
-          />
+          >
+            Restore all
+          </button>
         </div>
-      </ControlBlock>
+      </ControlSection>
     </div>
   );
 }
 
-function ControlBlock({ title, children }: { title: string; children: React.ReactNode }) {
+function ControlSection({
+  title,
+  rightLabel,
+  children,
+}: {
+  title: string;
+  rightLabel?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div
       style={{
-        padding: "9px 10px",
-        borderRadius: "8px",
-        background: "var(--bg-subtle)",
-        border: "1px solid var(--border-subtle)",
+        padding: "10px 11px",
+        borderRadius: "var(--r-md)",
+        background: "var(--p-surface)",
+        border: "1px solid var(--line)",
       }}
     >
       <div
         style={{
-          fontSize: "10.5px",
-          fontWeight: 700,
-          color: "var(--text-secondary)",
-          marginBottom: "6px",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "baseline",
+          marginBottom: "7px",
         }}
       >
-        {title}
+        <span style={{ fontSize: "12px", fontWeight: 500, color: "var(--p-ink)" }}>{title}</span>
+        {rightLabel && (
+          <span className="mono" style={{ fontSize: "11.5px", color: "var(--p-muted)" }}>
+            {rightLabel}
+          </span>
+        )}
       </div>
       {children}
     </div>
   );
 }
-
-function ActionBtn({
-  label,
-  onClick,
-  disabled,
-  active,
-  accent,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  active?: boolean;
-  accent?: "amber" | "crimson";
-}) {
-  let bg = "#FFFFFF";
-  let border = "var(--border-strong)";
-  let color = "var(--text-primary)";
-
-  if (active) {
-    bg = "#EFF6FF";
-    border = "#93C5FD";
-    color = "#1D4ED8";
-  } else if (accent === "amber") {
-    bg = "#FEF3C7";
-    border = "#FCD34D";
-    color = "#B45309";
-  } else if (accent === "crimson") {
-    bg = "#FEF2F2";
-    border = "#FECACA";
-    color = "#DC2626";
-  }
-
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      style={{
-        flex: 1,
-        padding: "5px 8px",
-        borderRadius: "6px",
-        border: `1px solid ${border}`,
-        background: bg,
-        color,
-        fontSize: "11px",
-        fontWeight: 600,
-        cursor: disabled ? "not-allowed" : "pointer",
-        opacity: disabled ? 0.52 : 1,
-        whiteSpace: "nowrap",
-      }}
-    >
-      {label}
-    </button>
-  );
-}
-
-const selectStyle: React.CSSProperties = {
-  width: "100%",
-  padding: "6px 8px",
-  borderRadius: "6px",
-  border: "1px solid var(--border-strong)",
-  background: "#FFFFFF",
-  color: "var(--text-primary)",
-  fontSize: "12px",
-  fontWeight: 500,
-};

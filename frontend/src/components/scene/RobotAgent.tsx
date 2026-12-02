@@ -29,13 +29,13 @@ export function getEffectiveVisualStatus(
 }
 
 export const VISUAL_STATUS_COLORS: Record<EffectiveRobotVisualStatus, string> = {
-  Idle: "#64748B",
-  Navigating: "#2563EB",
-  Picking: "#0891B2",
-  Delivering: "#16A34A",
-  Charging: "#F59E0B",
-  Waiting: "#D97706",
-  Error: "#DC2626",
+  Idle: "#5d6b72",
+  Navigating: "#0d7480",
+  Picking: "#0284c7",
+  Delivering: "#15803d",
+  Charging: "#b45309",
+  Waiting: "#d97706",
+  Error: "#b91c1c",
 };
 
 interface RobotAgentProps {
@@ -50,12 +50,12 @@ interface RobotAgentProps {
   onSelect: (robotId: number) => void;
 }
 
-const SHARED_SELECT_RING_GEO = new THREE.RingGeometry(0.46, 0.56, 36);
+const SHARED_SELECT_RING_GEO = new THREE.RingGeometry(0.46, 0.55, 36);
 const SHARED_HALO_DISC_GEO = new THREE.CircleGeometry(0.46, 32);
 
 const badgeTextureCache = new Map<string, THREE.CanvasTexture>();
 
-function getLightBadgeTexture(
+function getFrostSlateBadgeTexture(
   id: number,
   taskLabel: string,
   accent: string,
@@ -70,31 +70,29 @@ function getLightBadgeTexture(
   canvas.height = 76;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    // Crisp enterprise light card badge with subtle elevation stroke
-    ctx.fillStyle = selected ? "#EFF6FF" : "rgba(255, 255, 255, 0.96)";
+    ctx.fillStyle = selected ? "#ecf0f2" : "rgba(255, 255, 255, 0.96)";
     ctx.beginPath();
-    ctx.roundRect(6, 6, 204, 64, 12);
+    ctx.roundRect(6, 6, 204, 64, 8);
     ctx.fill();
 
-    ctx.strokeStyle = selected ? "#2563EB" : "#CBD5E1";
-    ctx.lineWidth = selected ? 3.5 : 2;
+    ctx.strokeStyle = selected ? "#0d7480" : "#cbd5db";
+    ctx.lineWidth = selected ? 3 : 2;
     ctx.stroke();
 
-    // Left vertical status indicator bar
     ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.roundRect(14, 15, 7, 46, 3);
+    ctx.roundRect(14, 15, 6, 46, 2);
     ctx.fill();
 
-    ctx.fillStyle = "#182230";
-    ctx.font = "700 23px Inter, Segoe UI, sans-serif";
+    ctx.fillStyle = "#1f3038";
+    ctx.font = "600 22px Geist, Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(`AMR-${id}`, 32, 27);
+    ctx.fillText(`AMR-${id}`, 30, 27);
 
     ctx.fillStyle = accent;
-    ctx.font = "700 16px JetBrains Mono, Consolas, monospace";
-    ctx.fillText(taskLabel, 32, 52);
+    ctx.font = "500 15px Geist Mono, Consolas, monospace";
+    ctx.fillText(taskLabel, 30, 51);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -144,7 +142,6 @@ export function RobotAgent({
     targetWorldRef.current.copy(nextTarget);
     transitionStartRef.current = lastStateUpdatedAtRef.current;
 
-    // Align facing direction strictly from actual backend step or next backend waypoint
     const dx = nextTarget.x - prevWorldRef.current.x;
     const dz = nextTarget.z - prevWorldRef.current.z;
     if (Math.hypot(dx, dz) > 0.05) {
@@ -180,7 +177,6 @@ export function RobotAgent({
 
     groupRef.current.position.lerpVectors(prevWorldRef.current, targetWorldRef.current, alpha);
 
-    // Smooth shortest-angle heading rotation
     const currentYaw = bodyRef.current.rotation.y;
     let diff = headingRef.current - currentYaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
@@ -192,11 +188,11 @@ export function RobotAgent({
   const statusColor = VISUAL_STATUS_COLORS[visualStatus];
   const carryingCargo = activeOrder?.status === "Delivering";
   const shortTask = activeOrder
-    ? `#${activeOrder.id} ${activeOrder.status.slice(0, 5).toUpperCase()}`
-    : visualStatus.toUpperCase();
+    ? `#${activeOrder.id} ${activeOrder.status}`
+    : visualStatus;
 
   const badgeTexture = useMemo(
-    () => getLightBadgeTexture(robot.id, shortTask, statusColor, selected),
+    () => getFrostSlateBadgeTexture(robot.id, shortTask, statusColor, selected),
     [robot.id, shortTask, statusColor, selected]
   );
 
@@ -207,7 +203,6 @@ export function RobotAgent({
 
   return (
     <group ref={groupRef} position={initialWorld} onClick={handleClick}>
-      {/* Subtle floor footprint disc & selection indicator */}
       <mesh
         geometry={SHARED_HALO_DISC_GEO}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -216,7 +211,7 @@ export function RobotAgent({
         <meshBasicMaterial
           color={statusColor}
           transparent
-          opacity={selected ? 0.22 : 0.09}
+          opacity={selected ? 0.2 : 0.08}
         />
       </mesh>
 
@@ -226,11 +221,10 @@ export function RobotAgent({
           rotation={[-Math.PI / 2, 0, 0]}
           position={[0, 0.03, 0]}
         >
-          <meshBasicMaterial color="#2563EB" />
+          <meshBasicMaterial color="#0d7480" />
         </mesh>
       )}
 
-      {/* Rotating GLB AMR chassis aligned to real movement heading */}
       <group ref={bodyRef}>
         <RobotModel
           statusColor={statusColor}
@@ -240,44 +234,42 @@ export function RobotAgent({
         />
       </group>
 
-      {/* Lightweight enterprise WebGL sprite badge showing ID + current task */}
       {showLabels && (
         <sprite position={[0, carryingCargo ? 0.98 : 0.8, 0]} scale={[1.08, 0.38, 1]}>
           <spriteMaterial map={badgeTexture} transparent depthTest={false} />
         </sprite>
       )}
 
-      {/* Light-mode floating inspection card when selected */}
       {selected && (
         <Html position={[0, carryingCargo ? 1.42 : 1.24, 0]} center distanceFactor={20}>
           <div
             style={{
-              background: "#FFFFFF",
-              border: "1px solid #CBD5E1",
+              background: "#ffffff",
+              border: "1px solid #cbd5db",
               borderTop: `3px solid ${statusColor}`,
-              borderRadius: "8px",
+              borderRadius: "6px",
               padding: "7px 10px",
-              fontSize: "11px",
+              fontSize: "11.5px",
               lineHeight: 1.4,
-              color: "#182230",
+              color: "#1f3038",
               whiteSpace: "nowrap",
               pointerEvents: "none",
-              boxShadow: "0 10px 24px rgba(24, 34, 48, 0.14)",
+              boxShadow: "0 8px 20px rgba(31, 48, 56, 0.14)",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", gap: "10px", fontWeight: 700 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", fontWeight: 500 }}>
               <span>AMR-{robot.id}</span>
               <span style={{ color: statusColor }}>{visualStatus}</span>
             </div>
-            <div className="mono" style={{ color: "#64748B", fontSize: "10.5px" }}>
-              ({robot.position.x}, {robot.position.y}) · Bat {robot.battery_percentage.toFixed(1)}%
+            <div className="mono" style={{ color: "#5d6b72", fontSize: "11px" }}>
+              ({robot.position.x}, {robot.position.y}) · {robot.battery_percentage.toFixed(1)}%
             </div>
-            <div style={{ color: "#334155", fontWeight: 500 }}>
+            <div style={{ color: "#1f3038" }}>
               {activeOrder
                 ? `Order #${activeOrder.id} · ${activeOrder.status}`
                 : robot.destination
                   ? `Dest (${robot.destination.x}, ${robot.destination.y})`
-                  : "Standby / Ready"}
+                  : "Standby"}
             </div>
           </div>
         </Html>

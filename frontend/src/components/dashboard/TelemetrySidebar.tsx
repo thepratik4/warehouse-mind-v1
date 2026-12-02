@@ -64,14 +64,13 @@ export function TelemetrySidebar({
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        background: "var(--bg-panel)",
-        borderLeft: "1px solid var(--border-subtle)",
-        boxShadow: "-2px 0 10px rgba(24, 34, 48, 0.04)",
+        background: "var(--p-panel)",
+        borderLeft: "1px solid var(--line)",
         minHeight: 0,
       }}
     >
       {!state ? (
-        <div style={{ padding: 20, color: "var(--text-muted)", fontSize: 13 }}>
+        <div style={{ padding: 20, color: "var(--p-muted)", fontSize: 13 }}>
           Connecting to WarehouseMind C++ simulation engine...
         </div>
       ) : (

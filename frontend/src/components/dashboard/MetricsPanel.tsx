@@ -22,120 +22,174 @@ export function MetricsPanel({ state }: MetricsPanelProps) {
   return (
     <section
       style={{
-        padding: "12px 14px",
-        borderBottom: "1px solid var(--border-subtle)",
+        padding: "14px 16px",
+        borderBottom: "1px solid var(--line)",
         display: "flex",
         flexDirection: "column",
-        gap: "10px",
+        gap: "12px",
       }}
     >
-      {/* Fleet Overview */}
+      {/* Fleet & Orders architectural summary */}
       <div>
-        <SectionTitle title="Fleet Overview" />
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "6px" }}>
-          <KpiCard label="Total" value={String(totalRobots)} />
-          <KpiCard label="Active" value={String(activeRobots)} accent="#2563EB" />
-          <KpiCard label="Idle" value={String(idleRobots)} accent="#64748B" />
-          <KpiCard label="Charging" value={String(chargingRobots)} accent="#F59E0B" />
-        </div>
-      </div>
-
-      {/* Order Statistics */}
-      <div>
-        <SectionTitle title="Order Statistics" />
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "6px" }}>
-          <KpiCard label="Active" value={String(activeOrders)} accent="#2563EB" />
-          <KpiCard label="Completed" value={String(completedOrders)} accent="#16A34A" />
-          <KpiCard label="Avg Time" value={`${avgCompletionTime.toFixed(1)}s`} />
-        </div>
-      </div>
-
-      {/* Performance */}
-      <div>
-        <SectionTitle title="Performance" />
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px" }}>
-          <KpiCard
-            label="Collisions"
-            value={String(collisionCount)}
-            accent={collisionCount === 0 ? "#16A34A" : "#DC2626"}
-          />
-          <KpiCard
-            label="Robot Utilization"
-            value={`${robotUtilizationPct.toFixed(1)}%`}
-            accent="#2563EB"
-          />
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "baseline",
+            marginBottom: "8px",
+          }}
+        >
+          <span style={{ fontSize: "12.5px", fontWeight: 500, color: "var(--p-muted)" }}>
+            Operations overview
+          </span>
+          <span className="mono" style={{ fontSize: "11.5px", color: "var(--p-muted)" }}>
+            Util {robotUtilizationPct.toFixed(0)}%
+          </span>
         </div>
 
         <div
-          className="mono"
           style={{
             display: "grid",
-            gridTemplateColumns: "1fr 1fr 1fr",
-            gap: "4px 8px",
-            marginTop: "6px",
-            padding: "6px 9px",
-            borderRadius: "7px",
-            background: "var(--bg-subtle)",
-            border: "1px solid var(--border-subtle)",
-            fontSize: "10.5px",
-            color: "var(--text-secondary)",
+            gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+            borderRadius: "var(--r-md)",
+            background: "var(--p-surface)",
+            border: "1px solid var(--line)",
+            overflow: "hidden",
           }}
         >
-          <span>Replans: {metrics.simulation.replan_events}</span>
-          <span>
-            Deadlocks: {metrics.simulation.deadlocks_resolved}/{metrics.simulation.deadlocks_detected}
-          </span>
-          <span>Hotspots: {metrics.simulation.active_congested_cells}</span>
+          <StatCell label="Fleet" value={String(totalRobots)} />
+          <StatCell label="Active" value={String(activeRobots)} tone="accent" bordered />
+          <StatCell label="Idle" value={String(idleRobots)} bordered />
+          <StatCell
+            label="Charging"
+            value={String(chargingRobots)}
+            tone={chargingRobots > 0 ? "warn" : undefined}
+            bordered
+          />
         </div>
+      </div>
+
+      {/* Order throughput & safety */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+          gap: "8px",
+          paddingBottom: "10px",
+          borderBottom: "1px solid var(--line)",
+        }}
+      >
+        <InlineStat label="Open orders" value={String(activeOrders)} />
+        <InlineStat label="Completed" value={String(completedOrders)} tone="ok" />
+        <InlineStat label="Avg cycle" value={`${avgCompletionTime.toFixed(1)}s`} />
+        <InlineStat
+          label="Collisions"
+          value={String(collisionCount)}
+          tone={collisionCount === 0 ? "ok" : "danger"}
+        />
+      </div>
+
+      {/* Solver & planner telemetry strip */}
+      <div
+        className="mono"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+          gap: "4px 10px",
+          fontSize: "11px",
+          color: "var(--p-muted)",
+        }}
+      >
+        <span>
+          Replans <strong style={{ color: "var(--p-ink)", fontWeight: 500 }}>{metrics.simulation.replan_events}</strong>
+        </span>
+        <span>
+          Deadlocks{" "}
+          <strong style={{ color: "var(--p-ink)", fontWeight: 500 }}>
+            {metrics.simulation.deadlocks_resolved}/{metrics.simulation.deadlocks_detected}
+          </strong>
+        </span>
+        <span>
+          Hotspots{" "}
+          <strong style={{ color: "var(--p-ink)", fontWeight: 500 }}>
+            {metrics.simulation.active_congested_cells}
+          </strong>
+        </span>
       </div>
     </section>
   );
 }
 
-function SectionTitle({ title }: { title: string }) {
+function StatCell({
+  label,
+  value,
+  tone,
+  bordered,
+}: {
+  label: string;
+  value: string;
+  tone?: "accent" | "warn";
+  bordered?: boolean;
+}) {
+  const color =
+    tone === "accent"
+      ? "var(--p-accent)"
+      : tone === "warn"
+        ? "var(--warn)"
+        : "var(--p-ink)";
+
   return (
     <div
       style={{
-        fontSize: "10.5px",
-        fontWeight: 700,
-        letterSpacing: "0.06em",
-        color: "var(--text-muted)",
-        marginBottom: "5px",
-        textTransform: "uppercase",
+        padding: "8px 10px",
+        borderLeft: bordered ? "1px solid var(--line)" : "none",
       }}
     >
-      {title}
+      <div style={{ fontSize: "11.5px", color: "var(--p-muted)", fontWeight: 500 }}>{label}</div>
+      <div
+        className="tabular"
+        style={{
+          fontFamily: "var(--font-display)",
+          fontSize: "18px",
+          fontWeight: 500,
+          letterSpacing: "-0.02em",
+          color,
+          marginTop: "2px",
+        }}
+      >
+        {value}
+      </div>
     </div>
   );
 }
 
-function KpiCard({
+function InlineStat({
   label,
   value,
-  accent,
+  tone,
 }: {
   label: string;
   value: string;
-  accent?: string;
+  tone?: "ok" | "danger";
 }) {
+  const color =
+    tone === "ok"
+      ? "var(--ok)"
+      : tone === "danger"
+        ? "var(--danger)"
+        : "var(--p-ink)";
+
   return (
-    <div
-      style={{
-        padding: "7px 8px",
-        borderRadius: "7px",
-        background: "var(--bg-subtle)",
-        border: "1px solid var(--border-subtle)",
-      }}
-    >
-      <div style={{ fontSize: "10px", color: "var(--text-muted)", marginBottom: "2px", fontWeight: 500 }}>
-        {label}
-      </div>
+    <div>
+      <div style={{ fontSize: "11px", color: "var(--p-muted)", fontWeight: 500 }}>{label}</div>
       <div
-        className="mono"
+        className="tabular"
         style={{
-          fontSize: "14px",
-          fontWeight: 700,
-          color: accent ?? "var(--text-primary)",
+          fontFamily: "var(--font-display)",
+          fontSize: "15.5px",
+          fontWeight: 500,
+          color,
+          marginTop: "1px",
         }}
       >
         {value}

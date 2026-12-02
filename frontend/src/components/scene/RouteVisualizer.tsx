@@ -24,7 +24,6 @@ export function RouteVisualizer({
     const elevation = highlighted ? 0.12 : 0.08;
     const robotWorld = gridToWorld(robot.position.x, robot.position.y, width, height, elevation);
 
-    // Filter out duplicate starting cell if route starts at robot position
     const remaining = robot.route.filter(
       (wp, idx) => idx > 0 || wp.x !== robot.position.x || wp.y !== robot.position.y
     );
@@ -45,16 +44,16 @@ export function RouteVisualizer({
     const dest = robot.destination ?? remaining[remaining.length - 1] ?? null;
     const goal = dest ? gridToWorld(dest.x, dest.y, width, height, 0.045) : null;
 
-    let destColor = "#2563EB";
+    let destColor = "#0d7480";
     if (isBlocked) {
-      destColor = "#DC2626";
+      destColor = "#b91c1c";
     } else if (robot.status === "Charging") {
-      destColor = "#F59E0B";
+      destColor = "#b45309";
     } else if (dest) {
       const destChar = rows[dest.y]?.[dest.x] ?? ".";
-      if (destChar === "P" || activeOrder?.status === "Picking") destColor = "#16A34A";
-      else if (destChar === "D" || activeOrder?.status === "Delivering") destColor = "#2563EB";
-      else if (destChar === "C") destColor = "#F59E0B";
+      if (destChar === "P" || activeOrder?.status === "Picking") destColor = "#15803d";
+      else if (destChar === "D" || activeOrder?.status === "Delivering") destColor = "#0d7480";
+      else if (destChar === "C") destColor = "#b45309";
     }
 
     return {
@@ -83,34 +82,33 @@ export function RouteVisualizer({
 
   return (
     <group>
-      {/* Planned full path: Blue dashed line (or Red if Blocked/Error) */}
+      {/* Planned path: Teal dashed line (or Red if Blocked/Error) */}
       <Line
         points={plannedPoints}
-        color={isBlocked ? "#DC2626" : "#2563EB"}
+        color={isBlocked ? "#b91c1c" : "#0d7480"}
         lineWidth={highlighted ? 2.2 : 1.3}
         dashed
         dashSize={0.22}
         gapSize={0.14}
         transparent
-        opacity={highlighted ? 0.9 : 0.4}
+        opacity={highlighted ? 0.92 : 0.38}
       />
 
-      {/* Immediate active route segment: Green solid line (or Red if Blocked/Error) */}
+      {/* Immediate active segment: Green solid line */}
       {activeSegment.length === 2 && (
         <Line
           points={activeSegment}
-          color={isBlocked ? "#DC2626" : "#16A34A"}
-          lineWidth={highlighted ? 3.6 : 2.1}
+          color={isBlocked ? "#b91c1c" : "#15803d"}
+          lineWidth={highlighted ? 3.5 : 2.0}
           transparent
           opacity={highlighted ? 0.96 : 0.55}
         />
       )}
 
-      {/* Semantic Destination Target Marker (Pickup=Green, Dropoff=Blue, Charger=Amber, Error=Red) */}
       {goalPos && highlighted && (
         <group position={goalPos}>
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.24, 0.36, 28]} />
+            <ringGeometry args={[0.24, 0.35, 28]} />
             <meshBasicMaterial color={goalColor} transparent opacity={0.92} />
           </mesh>
           <mesh position={[0, 0.24, 0]}>

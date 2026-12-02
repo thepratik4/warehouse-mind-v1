@@ -1,28 +1,42 @@
+/* taste-skill tokens: palette cool-white-slate (Frost & Slate), type geist, radius sharp */
 :root {
   color-scheme: light;
-  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  line-height: 1.4;
-  font-weight: 400;
 
-  --bg-canvas: #f5f7fa;
-  --bg-panel: #ffffff;
-  --bg-subtle: #f8fafc;
-  --bg-elevated: #f1f5f9;
+  --p-bg: #f7f9fa;
+  --p-surface: #ecf0f2;
+  --p-panel: #ffffff;
+  --p-ink: #1f3038;
+  --p-muted: #5d6b72;
+  --p-accent: #0d7480;
+  --p-accent-ink: #ffffff;
 
-  --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --line: color-mix(in oklab, var(--p-ink) 11%, transparent);
+  --line-strong: color-mix(in oklab, var(--p-ink) 22%, transparent);
 
-  --text-primary: #182230;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  /* Semantic telemetry colors */
+  --ok: #15803d;
+  --warn: #b45309;
+  --danger: #b91c1c;
 
-  --accent-primary: #2563eb;
-  --accent-success: #16a34a;
-  --accent-warning: #f59e0b;
-  --accent-danger: #dc2626;
+  /* Typography */
+  --font-display: "Geist", system-ui, -apple-system, sans-serif;
+  --font-text: "Geist", system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.03em;
 
-  --shadow-sm: 0 1px 2px rgba(24, 34, 48, 0.05);
-  --shadow-md: 0 4px 12px rgba(24, 34, 48, 0.08);
+  /* Sharp radius scale (taste-skill sharp: 4 / 6 / 8) */
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+
+  /* Motion layer tokens (taste-skill motion.css) */
+  --m-in: 150ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+  --m-slide: 240ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --m-ease-io: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 * {
@@ -37,8 +51,11 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--p-bg);
+  color: var(--p-ink);
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -49,22 +66,282 @@ select {
 }
 
 .mono {
-  font-family: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Main split layout (~75% interactive 3D viewport / ~25% operations rail) */
 .app-main-grid {
   display: grid;
-  grid-template-columns: 3fr minmax(320px, 1fr);
+  grid-template-columns: minmax(0, 1fr) 360px;
   flex: 1;
   min-height: 0;
   overflow: hidden;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1120px) {
+  .app-main-grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+
+@media (max-width: 960px) {
   .app-main-grid {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(420px, 56vh) 1fr;
     overflow-y: auto;
+  }
+}
+
+/* Keyboard focus ring: full contrast in the focus frame */
+:is(button, a, input, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 2px;
+}
+
+/* Buttons: step up 1px on fine pointer hover, sink 1px + .985 press */
+.wm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--p-panel);
+  color: var(--p-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--m-out) var(--ease),
+    color var(--m-out) var(--ease),
+    border-color var(--m-out) var(--ease),
+    transform var(--m-press) var(--ease);
+}
+
+.wm-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.wm-btn--compact {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.wm-btn--primary {
+  background: var(--p-accent);
+  border-color: var(--p-accent);
+  color: var(--p-accent-ink);
+}
+
+.wm-btn--ink {
+  background: var(--p-ink);
+  border-color: var(--p-ink);
+  color: var(--p-bg);
+}
+
+.wm-btn--active {
+  background: var(--p-surface);
+  border-color: var(--p-accent);
+  color: var(--p-accent);
+}
+
+.wm-btn--danger {
+  border-color: color-mix(in oklab, var(--danger) 35%, transparent);
+  color: var(--danger);
+  background: var(--p-panel);
+}
+
+.wm-btn--warn {
+  border-color: color-mix(in oklab, var(--warn) 38%, transparent);
+  color: var(--warn);
+  background: var(--p-panel);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .wm-btn:not(:disabled):hover {
+    transform: translateY(-1px);
+    background: var(--p-surface);
+    border-color: color-mix(in oklab, var(--p-ink) 34%, transparent);
+    transition-duration: var(--m-in), var(--m-in), var(--m-in), var(--m-press);
+  }
+
+  .wm-btn--primary:not(:disabled):hover {
+    background: color-mix(in oklab, var(--p-accent) 86%, var(--p-ink));
+    border-color: color-mix(in oklab, var(--p-accent) 86%, var(--p-ink));
+    color: var(--p-accent-ink);
+  }
+
+  .wm-btn--ink:not(:disabled):hover {
+    background: color-mix(in oklab, var(--p-ink) 88%, var(--p-bg));
+    border-color: var(--p-ink);
+    color: var(--p-bg);
+  }
+
+  .wm-btn--danger:not(:disabled):hover {
+    background: color-mix(in oklab, var(--danger) 7%, var(--p-panel));
+    border-color: var(--danger);
+  }
+
+  .wm-btn--warn:not(:disabled):hover {
+    background: color-mix(in oklab, var(--warn) 8%, var(--p-panel));
+    border-color: var(--warn);
+  }
+}
+
+.wm-btn:not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+}
+
+/* Interactive row cards (Fleet & Orders) */
+.wm-row-card {
+  padding: 9px 10px;
+  border-radius: var(--r-md);
+  background: var(--p-panel);
+  border: 1px solid var(--line);
+  transition:
+    background-color var(--m-out) var(--ease),
+    border-color var(--m-out) var(--ease),
+    transform var(--m-in) var(--ease);
+}
+
+.wm-row-card--clickable {
+  cursor: pointer;
+}
+
+.wm-row-card--selected {
+  background: color-mix(in oklab, var(--p-accent) 6%, var(--p-panel));
+  border-color: var(--p-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .wm-row-card--clickable:hover {
+    transform: translateY(-2px);
+    border-color: var(--line-strong);
+    box-shadow: 0 6px 16px color-mix(in oklab, var(--p-ink) 7%, transparent);
+  }
+}
+
+/* Segmented control pill */
+.wm-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--p-surface);
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+
+.wm-seg__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 3px;
+  border: none;
+  background: transparent;
+  color: var(--p-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--m-out) var(--ease),
+    color var(--m-out) var(--ease),
+    transform var(--m-press) var(--ease);
+}
+
+.wm-seg__item[data-active="true"] {
+  background: var(--p-panel);
+  color: var(--p-ink);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--p-ink) 10%, transparent);
+}
+
+.wm-seg__item:active {
+  transform: scale(0.985);
+}
+
+/* Sliding ink pill tabs */
+.wm-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 3px;
+  border-radius: var(--r-md);
+  background: var(--p-surface);
+  border: 1px solid var(--line);
+}
+
+.wm-tabs__indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 4);
+  border-radius: var(--r-sm);
+  background: var(--p-ink);
+  transition: transform var(--m-slide) var(--m-ease-io);
+  pointer-events: none;
+}
+
+.wm-tabs__btn {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  padding: 6px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--p-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color var(--m-in) var(--ease);
+}
+
+.wm-tabs__btn[data-active="true"] {
+  color: var(--p-bg);
+}
+
+/* Clean custom inputs & selects */
+.wm-input,
+.wm-select {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--p-panel);
+  color: var(--p-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: border-color 140ms var(--ease);
+}
+
+.wm-input:hover,
+.wm-select:hover {
+  border-color: color-mix(in oklab, var(--p-ink) 36%, transparent);
+}
+
+/* Reduced motion: color transitions remain, movement disabled */
+@media (prefers-reduced-motion: reduce) {
+  .wm-btn,
+  .wm-row-card,
+  .wm-tabs__indicator,
+  .wm-seg__item {
+    transition-duration: 1ms !important;
+    transform: none !important;
   }
 }
 
@@ -78,10 +355,10 @@ select {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 999px;
+  background: color-mix(in oklab, var(--p-ink) 20%, transparent);
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: color-mix(in oklab, var(--p-ink) 34%, transparent);
 }

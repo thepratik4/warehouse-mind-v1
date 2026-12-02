@@ -22,6 +22,9 @@ interface OrdersAndFleetPanelProps {
   onSpawnEmergencyOrder: () => void;
 }
 
+const TABS = ["controls", "orders", "fleet", "events"] as const;
+type TabKey = (typeof TABS)[number];
+
 export function OrdersAndFleetPanel({
   state,
   scenarios,
@@ -40,8 +43,9 @@ export function OrdersAndFleetPanel({
   onUnblockChargers,
   onSpawnEmergencyOrder,
 }: OrdersAndFleetPanelProps) {
-  const [tab, setTab] = useState<"controls" | "orders" | "fleet" | "events">("controls");
+  const [tab, setTab] = useState<TabKey>("controls");
   const { robots, orders, recent_events: recentEvents } = state;
+  const activeIndex = TABS.indexOf(tab);
 
   return (
     <section
@@ -50,40 +54,67 @@ export function OrdersAndFleetPanel({
         flexDirection: "column",
         flex: 1,
         minHeight: 0,
-        padding: "10px 14px",
+        padding: "12px 16px",
       }}
     >
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-          gap: "4px",
-          padding: "3px",
-          borderRadius: "8px",
-          background: "var(--bg-elevated)",
-          border: "1px solid var(--border-subtle)",
-          marginBottom: "9px",
-        }}
-      >
-        <TabButton active={tab === "controls"} label="Controls" onClick={() => setTab("controls")} />
-        <TabButton
-          active={tab === "orders"}
-          label={`Orders (${orders.length})`}
+      {/* Sliding ink indicator tab bar (taste-skill motion spec) */}
+      <div className="wm-tabs" role="tablist" style={{ marginBottom: "10px" }}>
+        <div
+          className="wm-tabs__indicator"
+          style={{ transform: `translateX(${activeIndex * 100}%)` }}
+        />
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "controls"}
+          className="wm-tabs__btn"
+          data-active={tab === "controls"}
+          onClick={() => setTab("controls")}
+        >
+          Controls
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "orders"}
+          className="wm-tabs__btn"
+          data-active={tab === "orders"}
           onClick={() => setTab("orders")}
-        />
-        <TabButton
-          active={tab === "fleet"}
-          label={`Fleet (${robots.length})`}
+        >
+          Orders ({orders.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "fleet"}
+          className="wm-tabs__btn"
+          data-active={tab === "fleet"}
           onClick={() => setTab("fleet")}
-        />
-        <TabButton
-          active={tab === "events"}
-          label={`Event Logs (${recentEvents.length})`}
+        >
+          Fleet ({robots.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "events"}
+          className="wm-tabs__btn"
+          data-active={tab === "events"}
           onClick={() => setTab("events")}
-        />
+        >
+          Logs ({recentEvents.length})
+        </button>
       </div>
 
-      <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "6px" }}>
+      <div
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          display: "flex",
+          flexDirection: "column",
+          gap: "7px",
+          paddingRight: "2px",
+        }}
+      >
         {tab === "controls" && (
           <AdvancedControlsPanel
             state={state}
@@ -110,28 +141,24 @@ export function OrdersAndFleetPanel({
             [...orders].reverse().map((order) => (
               <div
                 key={order.id}
+                className={`wm-row-card ${
+                  order.assigned_robot !== null ? "wm-row-card--clickable" : ""
+                }`}
                 onClick={() => {
                   if (order.assigned_robot !== null) {
                     onSelectRobot(order.assigned_robot);
                   }
                 }}
-                style={{
-                  padding: "8px 10px",
-                  borderRadius: "7px",
-                  background: "var(--bg-subtle)",
-                  border: "1px solid var(--border-subtle)",
-                  fontSize: "11.5px",
-                  cursor: order.assigned_robot !== null ? "pointer" : "default",
-                }}
+                style={{ fontSize: "12px" }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
-                  <span style={{ fontWeight: 700, color: "var(--text-primary)" }}>
+                  <span style={{ fontWeight: 500, color: "var(--p-ink)" }}>
                     Order #{order.id} ·{" "}
                     <span style={{ color: priorityColor(order.priority) }}>{order.priority}</span>
                   </span>
                   <span
                     className="mono"
-                    style={{ color: orderStatusColor(order.status), fontWeight: 700 }}
+                    style={{ color: orderStatusColor(order.status), fontWeight: 500, fontSize: "11.5px" }}
                   >
                     {order.status}
                   </span>
@@ -141,8 +168,8 @@ export function OrdersAndFleetPanel({
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
-                    color: "var(--text-muted)",
-                    fontSize: "10.5px",
+                    color: "var(--p-muted)",
+                    fontSize: "11px",
                   }}
                 >
                   <span>
@@ -159,7 +186,7 @@ export function OrdersAndFleetPanel({
 
         {tab === "fleet" &&
           (robots.length === 0 ? (
-            <EmptyHint text="No robots spawned. Use Controls or Spawn Robot." />
+            <EmptyHint text="No robots spawned. Use Controls or Spawn AMR." />
           ) : (
             robots.map((robot) => {
               const isSelected = robot.id === selectedRobotId;
@@ -171,22 +198,33 @@ export function OrdersAndFleetPanel({
               return (
                 <div
                   key={robot.id}
+                  className={`wm-row-card wm-row-card--clickable ${
+                    isSelected ? "wm-row-card--selected" : ""
+                  }`}
                   onClick={() => onSelectRobot(robot.id)}
-                  style={{
-                    padding: "8px 10px",
-                    borderRadius: "7px",
-                    background: isSelected ? "#EFF6FF" : "var(--bg-subtle)",
-                    border: `1px solid ${isSelected ? "#93C5FD" : "var(--border-subtle)"}`,
-                    fontSize: "11.5px",
-                    cursor: "pointer",
-                  }}
+                  style={{ fontSize: "12px" }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 2 }}>
-                    <span style={{ fontWeight: 700, color: "var(--text-primary)" }}>
-                      AMR-{robot.id}
-                    </span>
-                    <span className="mono" style={{ color: badgeColor, fontWeight: 700 }}>
-                      {visualStatus}
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 3 }}>
+                    <span style={{ fontWeight: 500, color: "var(--p-ink)" }}>AMR-{robot.id}</span>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "5px",
+                        fontSize: "11.5px",
+                        fontWeight: 500,
+                        color: badgeColor,
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: "50%",
+                          backgroundColor: badgeColor,
+                        }}
+                      />
+                      <span>{visualStatus}</span>
                     </span>
                   </div>
                   <div
@@ -194,8 +232,8 @@ export function OrdersAndFleetPanel({
                     style={{
                       display: "flex",
                       justifyContent: "space-between",
-                      color: "var(--text-muted)",
-                      fontSize: "10.5px",
+                      color: "var(--p-muted)",
+                      fontSize: "11px",
                     }}
                   >
                     <span>
@@ -213,24 +251,20 @@ export function OrdersAndFleetPanel({
             <EmptyHint text="Simulation event log is empty." />
           ) : (
             [...recentEvents].reverse().map((ev) => (
-              <div
-                key={ev.id}
-                style={{
-                  padding: "7px 9px",
-                  borderRadius: "7px",
-                  background: "var(--bg-subtle)",
-                  border: "1px solid var(--border-subtle)",
-                  fontSize: "11px",
-                }}
-              >
+              <div key={ev.id} className="wm-row-card" style={{ fontSize: "11.5px" }}>
                 <div
                   className="mono"
-                  style={{ display: "flex", justifyContent: "space-between", color: "var(--text-muted)" }}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    color: "var(--p-muted)",
+                    fontSize: "11px",
+                  }}
                 >
-                  <span style={{ color: eventColor(ev.type), fontWeight: 700 }}>{ev.type}</span>
+                  <span style={{ color: eventColor(ev.type), fontWeight: 500 }}>{ev.type}</span>
                   <span>t={ev.timestep}</span>
                 </div>
-                <div style={{ color: "var(--text-primary)", marginTop: 2 }}>{ev.message}</div>
+                <div style={{ color: "var(--p-ink)", marginTop: 2 }}>{ev.message}</div>
               </div>
             ))
           ))}
@@ -239,47 +273,14 @@ export function OrdersAndFleetPanel({
   );
 }
 
-function TabButton({
-  active,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        padding: "5px 4px",
-        borderRadius: "6px",
-        border: active ? "1px solid var(--border-subtle)" : "1px solid transparent",
-        background: active ? "#FFFFFF" : "transparent",
-        color: active ? "#2563EB" : "var(--text-muted)",
-        boxShadow: active ? "var(--shadow-sm)" : "none",
-        fontSize: "10.5px",
-        fontWeight: 700,
-        cursor: "pointer",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-      }}
-    >
-      {label}
-    </button>
-  );
-}
-
 function EmptyHint({ text }: { text: string }) {
   return (
     <div
       style={{
-        padding: "16px",
+        padding: "18px 12px",
         textAlign: "center",
-        fontSize: "11.5px",
-        color: "var(--text-muted)",
+        fontSize: "12.5px",
+        color: "var(--p-muted)",
       }}
     >
       {text}
@@ -290,40 +291,40 @@ function EmptyHint({ text }: { text: string }) {
 function priorityColor(priority: string): string {
   switch (priority) {
     case "Critical":
-      return "#DC2626";
+      return "var(--danger)";
     case "High":
-      return "#D97706";
+      return "var(--warn)";
     case "Normal":
-      return "#2563EB";
+      return "var(--p-accent)";
     default:
-      return "#64748B";
+      return "var(--p-muted)";
   }
 }
 
 function orderStatusColor(status: string): string {
   switch (status) {
     case "Completed":
-      return "#16A34A";
+      return "var(--ok)";
     case "Delivering":
-      return "#2563EB";
+      return "var(--p-accent)";
     case "Picking":
-      return "#0891B2";
+      return "#0284c7";
     case "Assigned":
-      return "#D97706";
+      return "var(--warn)";
     default:
-      return "#64748B";
+      return "var(--p-muted)";
   }
 }
 
 function eventColor(type: string): string {
   if (type.includes("Blocked") || type.includes("Deadlock") || type.includes("Obstacle")) {
-    return "#D97706";
+    return "var(--warn)";
   }
   if (type.includes("Congestion") || type.includes("Intersection")) {
-    return "#DC2626";
+    return "var(--danger)";
   }
   if (type.includes("Completed") || type.includes("Resolved")) {
-    return "#16A34A";
+    return "var(--ok)";
   }
-  return "#2563EB";
+  return "var(--p-accent)";
 }

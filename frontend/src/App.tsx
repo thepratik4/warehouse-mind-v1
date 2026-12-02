@@ -63,7 +63,7 @@ export function App() {
         width: "100vw",
         height: "100vh",
         overflow: "hidden",
-        background: "var(--bg-canvas)",
+        background: "var(--p-bg)",
       }}
     >
       <TopControlBar
@@ -73,8 +73,6 @@ export function App() {
         speedHz={state?.speed_hz ?? 4}
         activeScenario={state?.active_scenario ?? ""}
         connectionStatus={connectionStatus}
-        layers={layers}
-        cameraPreset={cameraPreset}
         interactionMode={interactionMode}
         isBusy={isBusy}
         onStart={() => void actions.start()}
@@ -85,9 +83,6 @@ export function App() {
         onSpeedChange={(hz) => void actions.setSpeed(hz)}
         onSpawnRobot={() => void actions.spawnRobot()}
         onGenerateOrder={() => void actions.generateOrders(1)}
-        onToggleLayer={handleToggleLayer}
-        onCameraReset={handleCameraReset}
-        onCameraPreset={handleCameraPreset}
         onChangeInteractionMode={setInteractionMode}
       />
 
@@ -98,25 +93,15 @@ export function App() {
             justifyContent: "space-between",
             alignItems: "center",
             padding: "8px 18px",
-            background: "#FEF2F2",
-            borderBottom: "1px solid #FECACA",
-            color: "#DC2626",
-            fontSize: "12px",
+            background: "color-mix(in oklab, var(--danger) 8%, var(--p-panel))",
+            borderBottom: "1px solid color-mix(in oklab, var(--danger) 28%, transparent)",
+            color: "var(--danger)",
+            fontSize: "12.5px",
             fontWeight: 500,
           }}
         >
           <span>{error}</span>
-          <button
-            type="button"
-            onClick={clearError}
-            style={{
-              background: "transparent",
-              border: "none",
-              color: "#DC2626",
-              cursor: "pointer",
-              fontWeight: 700,
-            }}
-          >
+          <button type="button" className="wm-btn wm-btn--compact wm-btn--danger" onClick={clearError}>
             Dismiss
           </button>
         </div>
@@ -134,6 +119,9 @@ export function App() {
             lastStateUpdatedAtRef={lastStateUpdatedAtRef}
             onSelectRobot={setSelectedRobotId}
             onCellClick={handleCellClick}
+            onToggleLayer={handleToggleLayer}
+            onCameraPreset={handleCameraPreset}
+            onCameraReset={handleCameraReset}
           />
         </div>
 

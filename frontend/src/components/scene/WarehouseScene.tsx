@@ -1,6 +1,18 @@
 import { ContactShadows, OrbitControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import {
+  Box,
+  Compass,
+  Eye,
+  Flame,
+  Grid,
+  Layers,
+  MapPin,
+  Route,
+  SlidersHorizontal,
+  Tag,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { SimulationState } from "../../types/simulation";
@@ -19,7 +31,23 @@ interface WarehouseSceneProps {
   lastStateUpdatedAtRef: React.MutableRefObject<number>;
   onSelectRobot: (robotId: number | null) => void;
   onCellClick: (x: number, y: number, cellChar: string) => void;
+  onToggleLayer: (layer: keyof SceneLayers) => void;
+  onCameraPreset: (preset: CameraPreset) => void;
+  onCameraReset: () => void;
 }
+
+const LAYER_OPTIONS: {
+  key: keyof SceneLayers;
+  label: string;
+  icon: React.ReactNode;
+}[] = [
+  { key: "paths", label: "Paths", icon: <Route size={13} /> },
+  { key: "grid", label: "Grid", icon: <Grid size={13} /> },
+  { key: "zones", label: "Zones", icon: <MapPin size={13} /> },
+  { key: "shelves", label: "Racks", icon: <Box size={13} /> },
+  { key: "congestion", label: "Traffic", icon: <Flame size={13} /> },
+  { key: "labels", label: "IDs", icon: <Tag size={13} /> },
+];
 
 export function WarehouseScene({
   state,
@@ -31,10 +59,13 @@ export function WarehouseScene({
   lastStateUpdatedAtRef,
   onSelectRobot,
   onCellClick,
+  onToggleLayer,
+  onCameraPreset,
+  onCameraReset,
 }: WarehouseSceneProps) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
+  const [layersOpen, setLayersOpen] = useState(false);
 
-  // Frame elevated isometric default dynamically so the warehouse occupies ~75-85% of viewport
   const cameraCoords = useMemo(() => {
     const w = state?.warehouse.width ?? 24;
     const h = state?.warehouse.height ?? 16;
@@ -54,23 +85,22 @@ export function WarehouseScene({
   }, [cameraCommandToken, cameraCoords, cameraPreset]);
 
   return (
-    <div style={{ position: "relative", width: "100%", height: "100%", background: "#E9EEF5" }}>
+    <div style={{ position: "relative", width: "100%", height: "100%", background: "#EBF0F2" }}>
       <Canvas
         shadows
         dpr={[1, 2]}
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.04 }}
+        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.03 }}
         camera={{ position: cameraCoords.isoPos, fov: 40, near: 0.1, far: 280 }}
         onPointerMissed={() => onSelectRobot(null)}
       >
-        <color attach="background" args={["#E9EEF5"]} />
-        <fog attach="fog" args={["#E9EEF5", 58, 145]} />
+        <color attach="background" args={["#EBF0F2"]} />
+        <fog attach="fog" args={["#EBF0F2", 58, 145]} />
 
-        {/* Bright balanced multi-point industrial facility lighting */}
         <ambientLight intensity={0.78} color="#ffffff" />
-        <hemisphereLight args={["#ffffff", "#cbd5e1", 0.7]} />
+        <hemisphereLight args={["#ffffff", "#cbd5e1", 0.68]} />
         <directionalLight
           position={[20, 34, 22]}
-          intensity={1.35}
+          intensity={1.32}
           color="#fffdf8"
           castShadow
           shadow-mapSize-width={2048}
@@ -85,12 +115,12 @@ export function WarehouseScene({
 
         <ContactShadows
           position={[0, 0.002, 0]}
-          opacity={0.22}
+          opacity={0.2}
           scale={56}
           blur={2.2}
           far={6}
           resolution={512}
-          color="#1e293b"
+          color="#1f3038"
         />
 
         <OrbitControls
@@ -127,7 +157,7 @@ export function WarehouseScene({
         )}
       </Canvas>
 
-      {/* Clean light-enterprise floating viewport legend */}
+      {/* Bottom-left: Quiet scene key & navigation hint */}
       <div
         style={{
           position: "absolute",
@@ -137,24 +167,116 @@ export function WarehouseScene({
           flexWrap: "wrap",
           gap: "12px",
           alignItems: "center",
-          padding: "8px 13px",
-          borderRadius: "8px",
-          background: "rgba(255, 255, 255, 0.92)",
-          border: "1px solid #E2E8F0",
-          boxShadow: "0 4px 16px rgba(24, 34, 48, 0.08)",
-          backdropFilter: "blur(8px)",
-          fontSize: "11px",
-          fontWeight: 500,
-          color: "#475569",
+          padding: "7px 12px",
+          borderRadius: "var(--r-sm)",
+          background: "var(--p-panel)",
+          border: "1px solid var(--line-strong)",
+          fontSize: "12px",
+          color: "var(--p-muted)",
           pointerEvents: "none",
         }}
       >
-        <LegendItem color="#16A34A" label="Pickup Zone" />
-        <LegendItem color="#2563EB" label="Drop-off / Planned" />
-        <LegendItem color="#F59E0B" label="Charging Bay" />
-        <LegendItem color="#DC2626" label="Obstacle / Blocked" />
-        <span style={{ color: "#CBD5E1" }}>|</span>
-        <span style={{ color: "#64748B" }}>Drag: Orbit · Right-Drag: Pan · Scroll: Zoom · Click AMR: Inspect</span>
+        <LegendItem color="#15803d" label="Pickup" />
+        <LegendItem color="#0d7480" label="Drop-off" />
+        <LegendItem color="#b45309" label="Charger" />
+        <LegendItem color="#b91c1c" label="Obstacle" />
+        <span style={{ color: "var(--line-strong)" }}>|</span>
+        <span>Orbit: Drag · Pan: Right-drag · Inspect: Click AMR</span>
+      </div>
+
+      {/* Bottom-right: Camera framing & layer controls on the canvas */}
+      <div
+        style={{
+          position: "absolute",
+          right: 14,
+          bottom: 14,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "flex-end",
+          gap: "8px",
+        }}
+      >
+        {layersOpen && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(3, auto)",
+              gap: "6px",
+              padding: "8px",
+              borderRadius: "var(--r-md)",
+              background: "var(--p-panel)",
+              border: "1px solid var(--line-strong)",
+              boxShadow: "0 8px 24px color-mix(in oklab, var(--p-ink) 12%, transparent)",
+            }}
+          >
+            {LAYER_OPTIONS.map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                className={`wm-btn wm-btn--compact ${
+                  layers[opt.key] ? "wm-btn--active" : ""
+                }`}
+                onClick={() => onToggleLayer(opt.key)}
+              >
+                {opt.icon}
+                <span>{opt.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "6px",
+            padding: "4px",
+            borderRadius: "var(--r-sm)",
+            background: "var(--p-panel)",
+            border: "1px solid var(--line-strong)",
+          }}
+        >
+          <div className="wm-seg" role="group" aria-label="Camera angle">
+            <button
+              type="button"
+              className="wm-seg__item"
+              data-active={cameraPreset === "isometric"}
+              onClick={() => onCameraPreset("isometric")}
+            >
+              <Compass size={12} />
+              <span>Isometric</span>
+            </button>
+            <button
+              type="button"
+              className="wm-seg__item"
+              data-active={cameraPreset === "topdown"}
+              onClick={() => onCameraPreset("topdown")}
+            >
+              <Layers size={12} />
+              <span>Top-Down</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="wm-btn wm-btn--compact"
+            onClick={onCameraReset}
+            title="Reset camera framing"
+          >
+            <Eye size={12} />
+            <span>Reset</span>
+          </button>
+
+          <button
+            type="button"
+            className={`wm-btn wm-btn--compact ${layersOpen ? "wm-btn--active" : ""}`}
+            onClick={() => setLayersOpen((open) => !open)}
+            aria-expanded={layersOpen}
+          >
+            <SlidersHorizontal size={12} />
+            <span>Layers</span>
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -162,17 +284,17 @@ export function WarehouseScene({
 
 function LegendItem({ color, label }: { color: string; label: string }) {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 500 }}>
       <span
         style={{
-          width: 9,
-          height: 9,
+          width: 8,
+          height: 8,
           borderRadius: 2,
           backgroundColor: color,
           display: "inline-block",
         }}
       />
-      <span>{label}</span>
+      <span style={{ color: "var(--p-ink)" }}>{label}</span>
     </span>
   );
 }

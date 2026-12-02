@@ -202,9 +202,9 @@ export function WarehouseEnvironment({
 
     const rackBays = buildRackBays(rows, width, height);
     const zones: ZoneBounds[] = [
-      ...computeZoneBoxes(pickups, "pickup", "PICKUP", "#16A34A"),
-      ...computeZoneBoxes(dropOffs, "dropoff", "DROPOFF", "#2563EB"),
-      ...computeZoneBoxes(chargers, "charger", "CHARGING", "#F59E0B"),
+      ...computeZoneBoxes(pickups, "pickup", "PICKUP", "#15803d"),
+      ...computeZoneBoxes(dropOffs, "dropoff", "DROPOFF", "#0d7480"),
+      ...computeZoneBoxes(chargers, "charger", "CHARGING", "#b45309"),
     ];
 
     // Place non-obstructing dispatch conveyors along the exterior apron outside drop-off zones
@@ -314,10 +314,10 @@ export function WarehouseEnvironment({
         onClick={handleFloorClick}
       >
         <planeGeometry args={[width + 5, height + 5]} />
-        <meshStandardMaterial color="#D8E0EB" roughness={0.92} metalness={0.04} />
+        <meshStandardMaterial color="#dce4e8" roughness={0.92} metalness={0.04} />
       </mesh>
 
-      {/* Main interior light-grey industrial epoxy concrete slab */}
+      {/* Main interior Frost & Slate concrete deck */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, 0.003, 0]}
@@ -325,7 +325,7 @@ export function WarehouseEnvironment({
         onClick={handleFloorClick}
       >
         <planeGeometry args={[width, height]} />
-        <meshStandardMaterial color="#EDF1F7" roughness={0.78} metalness={0.06} />
+        <meshStandardMaterial color="#f2f5f7" roughness={0.78} metalness={0.05} />
       </mesh>
 
       {/* Safety perimeter floor stripe around operational floor */}
@@ -337,27 +337,27 @@ export function WarehouseEnvironment({
           [-width / 2 + 0.55, 0.014, height / 2 - 0.55],
           [-width / 2 + 0.55, 0.014, -height / 2 + 0.55],
         ]}
-        color="#F59E0B"
+        color="#d97706"
         lineWidth={1.6}
         transparent
-        opacity={0.75}
+        opacity={0.7}
       />
 
       {/* Clean horizontal aisle transit lane markings */}
       <instancedMesh ref={aisleRef} args={[undefined, undefined, maxCells]} receiveShadow>
         <boxGeometry args={[0.92, 0.004, 0.24]} />
-        <meshStandardMaterial color="#DDE5EF" roughness={0.85} metalness={0.05} />
+        <meshStandardMaterial color="#e4eaee" roughness={0.85} metalness={0.04} />
       </instancedMesh>
 
       {/* Optional structural grid overlay */}
       {layers.grid && (
         <gridHelper
-          args={[gridSize, gridSize, "#CBD5E1", "#E2E8F0"]}
+          args={[gridSize, gridSize, "#c6d0d5", "#e2e8eb"]}
           position={[0, 0.012, 0]}
         />
       )}
 
-      {/* Architectural perimeter concrete walls + steel coping cap */}
+      {/* Architectural perimeter concrete walls + slate coping cap */}
       <instancedMesh
         ref={wallRef}
         args={[undefined, undefined, maxCells]}
@@ -365,11 +365,11 @@ export function WarehouseEnvironment({
         receiveShadow
       >
         <boxGeometry args={[0.96, 1.12, 0.96]} />
-        <meshStandardMaterial color="#CBD5E1" roughness={0.78} metalness={0.1} />
+        <meshStandardMaterial color="#cfd8dc" roughness={0.78} metalness={0.08} />
       </instancedMesh>
       <instancedMesh ref={wallCapRef} args={[undefined, undefined, maxCells]} receiveShadow>
         <boxGeometry args={[0.99, 0.08, 0.99]} />
-        <meshStandardMaterial color="#64748B" roughness={0.5} metalness={0.35} />
+        <meshStandardMaterial color="#5d6b72" roughness={0.5} metalness={0.32} />
       </instancedMesh>
 
       {/* High-detail 3D GLB pallet racking bays across `'S'` shelf cells */}
@@ -418,7 +418,7 @@ export function WarehouseEnvironment({
         <meshStandardMaterial color="#BBF7D0" roughness={0.55} metalness={0.05} />
       </instancedMesh>
 
-      {/* Drop-off floor stations */}
+      {/* Drop-off floor stations (Frost & Slate teal accent pad) */}
       <instancedMesh
         ref={dropOffRef}
         args={[undefined, undefined, maxCells]}
@@ -426,7 +426,7 @@ export function WarehouseEnvironment({
         visible={layers.zones}
       >
         <boxGeometry args={[0.88, 0.028, 0.88]} />
-        <meshStandardMaterial color="#BFDBFE" roughness={0.55} metalness={0.05} />
+        <meshStandardMaterial color="#bce0e4" roughness={0.55} metalness={0.05} />
       </instancedMesh>
 
       {/* Inductive charging floor pads + compact edge charging pedestals */}
